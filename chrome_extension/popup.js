@@ -58,11 +58,15 @@ async function getActiveTab() {
 
 async function sendToTab(tabId, msg) {
   try {
-    return await chrome.tabs.sendMessage(tabId, msg);
-  } catch (_) {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-    return await chrome.tabs.sendMessage(tabId, msg);
+    const res = await chrome.tabs.sendMessage(tabId, msg);
+    if (res !== undefined) return res;
+  } catch (_) {}
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+  const res2 = await chrome.tabs.sendMessage(tabId, msg);
+  if (res2 === undefined) {
+    throw new Error('页面仍是旧版脚本：请先在 chrome://extensions 点 ↻ 刷新插件，再按 F5 刷新当前网页');
   }
+  return res2;
 }
 
 async function extractFromTab(tabId, includeImageData = false) {

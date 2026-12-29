@@ -1,4 +1,4 @@
-# 哈基米记忆桥（Hajimi Memory Bridge v1.2）
+# 哈基米记忆桥（Hajimi Memory Bridge v1.2.1）
 
 > **你刚下载的这个软件是干什么的？**
 > 一句话：**给网页版 AI（Gemini / ChatGPT / Claude / 豆包 / DeepSeek）外接一块属于你自己的本地“共享大脑”**。

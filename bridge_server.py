@@ -21,7 +21,7 @@ STATE_PATH = os.path.join(ROOT, "sync_state.json")
 PENDING_MEM0_PATH = os.path.join(ROOT, "pending_mem0.json")
 
 DEFAULT_PORT = 8769
-BRIDGE_VERSION = "1.2.0"
+BRIDGE_VERSION = "1.2.1"
 
 
 def _build_default_config():
@@ -684,7 +684,11 @@ def _extract_recent_diary_entries(diary_path, max_entries=6):
         return []
     parts = re.split(r"(?m)^(?=###\s+\[)", txt)
     entries = [p.strip() for p in parts if p.strip().startswith("### [")]
-    return entries[-max_entries:] if entries else []
+    if entries:
+        return entries[-max_entries:]
+    # Fallback for arbitrary custom diary formats (non-"### [" layouts): keep latest ~4000 chars
+    tail = txt[-4000:].strip()
+    return [tail] if tail else []
 
 
 def query_mem0_stars(cfg, query="", limit=8):
@@ -761,9 +765,9 @@ def query_mem0_stars(cfg, query="", limit=8):
 def build_hotbrain_package(cfg, extra_query=""):
     now_str = datetime.datetime.now().strftime("%Y/%m/%d %H:%M")
     date_slug = datetime.datetime.now().strftime("%Y-%m-%d")
-    soul_path = (cfg.get("soul_path") or DEFAULT_CONFIG["soul_path"]).strip()
-    master_path = (cfg.get("memory_master_path") or DEFAULT_CONFIG["memory_master_path"]).strip()
-    diary_path = (cfg.get("diary_path") or DEFAULT_CONFIG["diary_path"]).strip()
+    soul_path = ((cfg["soul_path"] if "soul_path" in cfg else DEFAULT_CONFIG["soul_path"]) or "").strip()
+    master_path = ((cfg["memory_master_path"] if "memory_master_path" in cfg else DEFAULT_CONFIG["memory_master_path"]) or "").strip()
+    diary_path = ((cfg["diary_path"] if "diary_path" in cfg else DEFAULT_CONFIG["diary_path"]) or "").strip()
 
     soul_txt = _read_text_safe(soul_path, max_chars=10000)
     master_txt = _read_text_safe(master_path, max_chars=38000)

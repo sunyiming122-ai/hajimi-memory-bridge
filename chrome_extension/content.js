@@ -2,7 +2,9 @@
 // Supports: Gemini, ChatGPT, Claude, Doubao, DeepSeek (with graceful fallback)
 
 (() => {
-  if (window.__HAJIMI_C_BRIDGE_LOADED) return;
+  const BRIDGE_SCRIPT_VER = '1.2.1';
+  if (window.__HAJIMI_C_BRIDGE_VER === BRIDGE_SCRIPT_VER) return;
+  window.__HAJIMI_C_BRIDGE_VER = BRIDGE_SCRIPT_VER;
   window.__HAJIMI_C_BRIDGE_LOADED = true;
 
   function detectPlatform() {
@@ -49,8 +51,10 @@
   function extractCleanText(root) {
     if (!root) return '';
     const clone = root.cloneNode(true);
-    // Strip UI buttons, icons, hidden thinking panels so .md stays clean and concise
-    clone.querySelectorAll('button, mat-icon, svg, script, style, model-thoughts, .thought-container, .cdk-visually-hidden, [aria-hidden="true"]').forEach((el) => el.remove());
+    // Strip UI buttons, icons, hidden thinking panels & screen-reader duplicates.
+    // NOTE: Do NOT strip [aria-hidden="true"] globally — Gemini renders visible user
+    // <p class="query-text-line" aria-hidden="true"> paired with .cdk-visually-hidden!
+    clone.querySelectorAll('button, mat-icon, svg, script, style, model-thoughts, .thought-container, .cdk-visually-hidden, .screen-reader-user-query-label, [data-test-id="thought-section"]').forEach((el) => el.remove());
     clone.querySelectorAll('pre').forEach((pre) => {
       const codeEl = pre.querySelector('code');
       const raw = (codeEl ? codeEl.innerText : pre.innerText) || pre.textContent || '';
@@ -59,7 +63,9 @@
       const marker = document.createTextNode(`\n\`\`\`${lang}\n${raw.trim()}\n\`\`\`\n`);
       pre.replaceWith(marker);
     });
-    return (clone.innerText || clone.textContent || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    clone.querySelectorAll('br').forEach((br) => br.replaceWith(document.createTextNode('\n')));
+    clone.querySelectorAll('p, li').forEach((blk) => blk.appendChild(document.createTextNode('\n')));
+    return (clone.innerText || clone.textContent || '').replace(/\r\n/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   async function imgElementToDataUrl(img) {
@@ -109,6 +115,7 @@
       const src = img.currentSrc || img.src || '';
       if (!src || seenSrc.has(src)) continue;
       if (src.includes('googleusercontent.com/a/') || src.includes('lh3.googleusercontent.com/a/')) continue;
+      if (src.includes('drive-thirdparty.googleusercontent.com') || img.classList.contains('luminous-file-icon')) continue;
       const alt = (img.alt || '').trim();
       if (/avatar|profile|logo|icon/i.test(alt) && (img.naturalWidth || 0) < 120) continue;
       const w = img.naturalWidth || img.width || 0;
@@ -134,10 +141,10 @@
         nodes.forEach((n) => {
           const tag = n.tagName.toLowerCase();
           if (tag === 'user-query') {
-            const inner = n.querySelector('.query-text, .user-query-container, [data-test-id="user-query"]') || n;
+            const inner = n.querySelector('.query-text') || n.querySelector('[data-test-id="user-query"]') || n.querySelector('.user-query-container') || n;
             turns.push({ role: 'user', node: inner, mediaNode: n });
           } else {
-            const inner = n.querySelector('message-content, .model-response-text, .markdown') || n;
+            const inner = n.querySelector('message-content') || n.querySelector('.model-response-text') || n.querySelector('.markdown') || n;
             turns.push({ role: 'assistant', node: inner, mediaNode: n });
           }
         });
@@ -202,7 +209,17 @@
     const turnNodes = collectTurnNodes(platform);
     const messages = [];
     for (const item of turnNodes) {
-      const text = extractCleanText(item.node);
+      let text = extractCleanText(item.node);
+      if (item.role === 'user' && item.mediaNode) {
+        const fileNames = Array.from(item.mediaNode.querySelectorAll('[data-test-id="uploaded-file"] button[aria-label]'))
+          .map((el) => (el.getAttribute('aria-label') || '').trim())
+          .filter(Boolean);
+        const uniqFiles = [...new Set(fileNames)];
+        if (uniqFiles.length > 0 && !text.includes(uniqFiles[0])) {
+          const fileTag = uniqFiles.map((fn) => `[附件: ${fn}]`).join(' ');
+          text = text ? `${fileTag}\n${text}` : fileTag;
+        }
+      }
       const images = await extractImagesFromNode(item.mediaNode || item.node, includeImageData);
       if (!text && images.length === 0) continue;
       messages.push({ role: item.role, text, images });
