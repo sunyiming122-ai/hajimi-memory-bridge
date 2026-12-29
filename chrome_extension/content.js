@@ -1,0 +1,481 @@
+// Multi-platform C-end conversation extractor + Hotbrain .md Auto-Injector + Star Recall
+// Supports: Gemini, ChatGPT, Claude, Doubao, DeepSeek (with graceful fallback)
+
+(() => {
+  if (window.__HAJIMI_C_BRIDGE_LOADED) return;
+  window.__HAJIMI_C_BRIDGE_LOADED = true;
+
+  function detectPlatform() {
+    const h = location.hostname.toLowerCase();
+    if (h.includes('gemini.google.com')) return 'gemini';
+    if (h.includes('chatgpt.com') || h.includes('openai.com')) return 'chatgpt';
+    if (h.includes('claude.ai')) return 'claude';
+    if (h.includes('doubao.com')) return 'doubao';
+    if (h.includes('deepseek.com')) return 'deepseek';
+    return 'web';
+  }
+
+  function extractChatId(platform) {
+    const p = location.pathname || '';
+    if (platform === 'gemini') {
+      const m = p.match(/\/app\/([a-zA-Z0-9_-]+)/) || p.match(/\/gem\/[^/]+\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'chatgpt') {
+      const m = p.match(/\/c\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'claude') {
+      const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'doubao') {
+      const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'deepseek') {
+      const m = p.match(/\/a\/chat\/s\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    }
+    return 'page_' + btoa(unescape(encodeURIComponent((location.pathname + '_' + document.title).slice(0, 48)))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
+  }
+
+  function isBlankChatUrl(platform) {
+    const p = (location.pathname || '/').replace(/\/+$/, '') || '/';
+    if (platform === 'gemini') return p === '/app' || p === '/' || /^\/u\/\d+\/app$/.test(p);
+    if (platform === 'chatgpt') return p === '/' || p === '/new';
+    if (platform === 'claude') return p === '/' || p === '/new';
+    if (platform === 'doubao') return p === '/chat' || p === '/';
+    if (platform === 'deepseek') return p === '/' || p === '/a/chat';
+    return false;
+  }
+
+  function extractCleanText(root) {
+    if (!root) return '';
+    const clone = root.cloneNode(true);
+    // Strip UI buttons, icons, hidden thinking panels so .md stays clean and concise
+    clone.querySelectorAll('button, mat-icon, svg, script, style, model-thoughts, .thought-container, .cdk-visually-hidden, [aria-hidden="true"]').forEach((el) => el.remove());
+    clone.querySelectorAll('pre').forEach((pre) => {
+      const codeEl = pre.querySelector('code');
+      const raw = (codeEl ? codeEl.innerText : pre.innerText) || pre.textContent || '';
+      const langMatch = codeEl ? (codeEl.className || '').match(/language-([a-zA-Z0-9_+-]+)/) : null;
+      const lang = langMatch ? langMatch[1] : '';
+      const marker = document.createTextNode(`\n\`\`\`${lang}\n${raw.trim()}\n\`\`\`\n`);
+      pre.replaceWith(marker);
+    });
+    return (clone.innerText || clone.textContent || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  async function imgElementToDataUrl(img) {
+    const src = img.currentSrc || img.src || '';
+    if (!src) return null;
+    if (src.startsWith('data:image/')) return src;
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if ((w > 0 && w < 64) || (h > 0 && h < 64)) return null;
+
+    try {
+      const resp = await fetch(src, { credentials: 'include' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        if (blob.type.startsWith('image/') && blob.size >= 128 && blob.size <= 12 * 1024 * 1024) {
+          return await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (img.complete && img.naturalWidth >= 64) {
+        const c = document.createElement('canvas');
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/png');
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  async function extractImagesFromNode(node, includeData) {
+    const imgs = Array.from(node.querySelectorAll('img'));
+    const out = [];
+    const seenSrc = new Set();
+    for (const img of imgs) {
+      const src = img.currentSrc || img.src || '';
+      if (!src || seenSrc.has(src)) continue;
+      if (src.includes('googleusercontent.com/a/') || src.includes('lh3.googleusercontent.com/a/')) continue;
+      const alt = (img.alt || '').trim();
+      if (/avatar|profile|logo|icon/i.test(alt) && (img.naturalWidth || 0) < 120) continue;
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      if ((w > 0 && w < 64) || (h > 0 && h < 64)) continue;
+
+      seenSrc.add(src);
+      const item = { src, alt };
+      if (includeData) {
+        const dataUrl = await imgElementToDataUrl(img);
+        if (dataUrl) item.data_url = dataUrl;
+      }
+      out.push(item);
+    }
+    return out;
+  }
+
+  function collectTurnNodes(platform) {
+    const turns = [];
+    if (platform === 'gemini') {
+      const nodes = document.querySelectorAll('user-query, model-response');
+      if (nodes.length > 0) {
+        nodes.forEach((n) => {
+          const tag = n.tagName.toLowerCase();
+          if (tag === 'user-query') {
+            const inner = n.querySelector('.query-text, .user-query-container, [data-test-id="user-query"]') || n;
+            turns.push({ role: 'user', node: inner, mediaNode: n });
+          } else {
+            const inner = n.querySelector('message-content, .model-response-text, .markdown') || n;
+            turns.push({ role: 'assistant', node: inner, mediaNode: n });
+          }
+        });
+        return turns;
+      }
+    }
+    if (platform === 'chatgpt') {
+      const nodes = document.querySelectorAll('[data-message-author-role]');
+      if (nodes.length > 0) {
+        nodes.forEach((n) => {
+          const r = n.getAttribute('data-message-author-role') === 'user' ? 'user' : 'assistant';
+          turns.push({ role: r, node: n, mediaNode: n });
+        });
+        return turns;
+      }
+    }
+    if (platform === 'claude') {
+      const nodes = document.querySelectorAll('[data-testid="user-message"], .font-claude-message, [data-is-streaming]');
+      if (nodes.length > 0) {
+        nodes.forEach((n) => {
+          const isUser = n.matches('[data-testid="user-message"]');
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        return turns;
+      }
+    }
+    if (platform === 'doubao') {
+      const nodes = document.querySelectorAll('[data-testid="send_message"], [data-testid="receive_message"]');
+      if (nodes.length > 0) {
+        nodes.forEach((n) => {
+          const isUser = n.getAttribute('data-testid') === 'send_message';
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        return turns;
+      }
+    }
+    if (platform === 'deepseek') {
+      const nodes = document.querySelectorAll('.fbb737a4, .ds-markdown');
+      if (nodes.length > 0) {
+        nodes.forEach((n) => {
+          const isUser = n.classList.contains('fbb737a4');
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        return turns;
+      }
+    }
+    const generic = document.querySelectorAll('article, [role="listitem"], .message, .chat-message');
+    generic.forEach((n, idx) => {
+      const cls = (n.className || '').toString().toLowerCase();
+      const role = cls.includes('user') || cls.includes('human') || cls.includes('send')
+        ? 'user'
+        : (cls.includes('assistant') || cls.includes('model') || cls.includes('bot') ? 'assistant' : (idx % 2 === 0 ? 'user' : 'assistant'));
+      turns.push({ role, node: n, mediaNode: n });
+    });
+    return turns;
+  }
+
+  async function extractConversation(includeImageData = false) {
+    const platform = detectPlatform();
+    const chatId = extractChatId(platform);
+    const rawTitle = (document.title || '').replace(/\s*[-–|]\s*(Google\s*)?(Gemini|ChatGPT|Claude|豆包|DeepSeek).*$/i, '').trim();
+    const turnNodes = collectTurnNodes(platform);
+    const messages = [];
+    for (const item of turnNodes) {
+      const text = extractCleanText(item.node);
+      const images = await extractImagesFromNode(item.mediaNode || item.node, includeImageData);
+      if (!text && images.length === 0) continue;
+      messages.push({ role: item.role, text, images });
+    }
+    return {
+      platform,
+      chat_id: chatId,
+      title: rawTitle || `${platform}_chat`,
+      url: location.href,
+      messages,
+    };
+  }
+
+  // ===========================================================================
+  // INPUT EDITOR & ATTACHMENT INJECTION HELPERS (NEVER CLICKS SEND!)
+  // ===========================================================================
+  function findChatEditor() {
+    const selectors = [
+      'rich-textarea .ql-editor[contenteditable="true"]',
+      'div.ql-editor[contenteditable="true"]',
+      '#prompt-textarea',
+      'div.ProseMirror[contenteditable="true"]',
+      'textarea[data-testid="chat_input_input"]',
+      'textarea[placeholder]',
+      '[contenteditable="true"][role="textbox"]',
+      'textarea',
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el && el.offsetParent !== null) return el;
+    }
+    return document.querySelector('[contenteditable="true"], textarea');
+  }
+
+  function getEditorText(el) {
+    if (!el) return '';
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return (el.value || '').trim();
+    return (el.innerText || el.textContent || '').trim();
+  }
+
+  function setOrPrependEditorText(el, prefixText, onlyIfEmpty = false) {
+    if (!el || !prefixText) return false;
+    const existing = getEditorText(el);
+    if (onlyIfEmpty && existing.length > 0) return false;
+    const combined = existing ? `${prefixText}\n${existing}` : prefixText;
+
+    el.focus();
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const proto = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
+        || Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+      if (proto && proto.set) proto.set.call(el, combined);
+      else el.value = combined;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+
+    // Contenteditable (Gemini Quill / Claude ProseMirror / ChatGPT)
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      if (!document.execCommand('insertText', false, combined)) {
+        el.textContent = combined;
+      }
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: combined }));
+      return true;
+    } catch (_) {
+      el.textContent = combined;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+  }
+
+  function findCompatibleFileInput() {
+    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+    if (!inputs.length) return null;
+    // ONLY pick inputs that accept markdown/text or all files — NEVER pick image-only inputs!
+    return inputs.find((inp) => {
+      const acc = (inp.getAttribute('accept') || '').toLowerCase().trim();
+      if (!acc || acc.includes('*/*') || acc.includes('.md') || acc.includes('.txt') || acc.includes('text/')) return true;
+      return false;
+    }) || null;
+  }
+
+  function showToast(text, durationMs = 3600) {
+    const id = '__hajimi_bridge_toast';
+    let el = document.getElementById(id);
+    if (el) el.remove();
+    el = document.createElement('div');
+    el.id = id;
+    el.textContent = text;
+    Object.assign(el.style, {
+      position: 'fixed',
+      right: '20px',
+      bottom: '20px',
+      zIndex: '2147483647',
+      padding: '9px 14px',
+      borderRadius: '10px',
+      background: 'rgba(14, 15, 20, 0.94)',
+      backdropFilter: 'blur(10px)',
+      color: '#F2F4F8',
+      border: '1px solid rgba(255, 255, 255, 0.14)',
+      boxShadow: '0 12px 32px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.06)',
+      fontFamily: '"PingFang SC", "Microsoft YaHei UI", sans-serif',
+      fontSize: '12.5px',
+      fontWeight: '600',
+      letterSpacing: '0.2px',
+      transition: 'opacity 0.3s ease',
+      pointerEvents: 'none',
+    });
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; }, durationMs);
+    setTimeout(() => { el.remove(); }, durationMs + 400);
+  }
+
+  async function injectHotbrainIntoPage(hotbrain, opts = {}) {
+    const editor = findChatEditor();
+    if (!editor) {
+      return { ok: false, error: '未找到当前页面的聊天输入框，请确认页面已加载完' };
+    }
+
+    const filename = hotbrain.filename || '哈基米_今日热脑包.md';
+    const content = hotbrain.content || '';
+    const file = new File([content], filename, { type: 'text/markdown' });
+
+    let attachMethod = 'none';
+
+    // Tier 1: Direct <input type="file"> if mounted
+    const fileInput = findCompatibleFileInput();
+    if (fileInput) {
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInput.files = dt.files;
+        fileInput.dispatchEvent(new Event('input', { bubbles: true }));
+        fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+        attachMethod = 'file_input';
+      } catch (_) {}
+    }
+
+    // Tier 2: Native ClipboardEvent('paste') + DragEvent('drop') on focused editor (works natively on Gemini/ChatGPT/Claude!)
+    if (attachMethod === 'none') {
+      try {
+        editor.focus();
+        const dtPaste = new DataTransfer();
+        dtPaste.items.add(file);
+        const pasteEvt = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dtPaste,
+        });
+        editor.dispatchEvent(pasteEvt);
+
+        // Also dispatch drop on editor/input container if paste didn't cancel
+        if (!pasteEvt.defaultPrevented) {
+          const dtDrop = new DataTransfer();
+          dtDrop.items.add(file);
+          const dropTarget = editor.closest('form, .input-area, .text-input-field, rich-textarea') || editor;
+          dropTarget.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+          dropTarget.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+          dropTarget.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+          attachMethod = 'paste_and_drop';
+        } else {
+          attachMethod = 'paste_file';
+        }
+      } catch (_) {}
+    }
+
+    // Fill gentle 1-line starter hint ONLY if editor is currently empty (never overwrites user typing, never sends!)
+    if (hotbrain.prompt_hint && !opts.skipHint) {
+      setOrPrependEditorText(editor, hotbrain.prompt_hint, true);
+    }
+
+    if (opts.showToast !== false) {
+      showToast(`🐾 已挂好 ${filename} (${hotbrain.size_kb} KB) · 直接打字回车开聊！`);
+    }
+
+    return {
+      ok: true,
+      method: attachMethod,
+      filename,
+      size_kb: hotbrain.size_kb,
+    };
+  }
+
+  // ===========================================================================
+  // AUTOMATIC BLANK-NEW-CHAT INJECTION WATCHER (Once per blank chat, NEVER sends!)
+  // ===========================================================================
+  let lastAutoInjectUrl = '';
+  let autoInjectInFlight = false;
+
+  async function tryAutoInjectIfBlank() {
+    const platform = detectPlatform();
+    if (platform === 'web') return;
+    if (!isBlankChatUrl(platform)) return;
+    const urlKey = location.origin + location.pathname;
+    if (lastAutoInjectUrl === urlKey || autoInjectInFlight) return;
+
+    const turns = collectTurnNodes(platform);
+    if (turns.length > 0) return;
+
+    const editor = findChatEditor();
+    if (!editor || getEditorText(editor).length > 0) return;
+
+    autoInjectInFlight = true;
+    try {
+      const resp = await chrome.runtime.sendMessage({ type: 'BG_FETCH_HOTBRAIN', autoCheckOnly: true });
+      if (resp && resp.ok && resp.hotbrain) {
+        // Re-check blank right before attaching
+        if (collectTurnNodes(platform).length === 0 && getEditorText(findChatEditor()).length === 0) {
+          lastAutoInjectUrl = urlKey;
+          await injectHotbrainIntoPage(resp.hotbrain, { showToast: true });
+        }
+      }
+    } catch (_) {
+    } finally {
+      autoInjectInFlight = false;
+    }
+  }
+
+  // Watch SPA route changes & initial mount quietly (lightweight 1.5s check on blank pages only)
+  setTimeout(tryAutoInjectIfBlank, 1800);
+  let prevHref = location.href;
+  setInterval(() => {
+    if (location.href !== prevHref) {
+      prevHref = location.href;
+      if (!isBlankChatUrl(detectPlatform())) {
+        lastAutoInjectUrl = ''; // reset when entering an existing chat so next "New Chat" triggers cleanly!
+      } else {
+        setTimeout(tryAutoInjectIfBlank, 1200);
+      }
+    }
+  }, 1000);
+
+  // ===========================================================================
+  // MESSAGE HANDLER FROM POPUP
+  // ===========================================================================
+  chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
+    if (!req || !req.type) return;
+
+    if (req.type === 'EXTRACT_CHAT') {
+      extractConversation(Boolean(req.includeImageData))
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (req.type === 'GET_INPUT_TEXT') {
+      const ed = findChatEditor();
+      sendResponse({ ok: true, text: getEditorText(ed) });
+      return;
+    }
+
+    if (req.type === 'INJECT_HOTBRAIN') {
+      injectHotbrainIntoPage(req.hotbrain, { showToast: true })
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: String(err) }));
+      return true;
+    }
+
+    if (req.type === 'INJECT_RECALL') {
+      const ed = findChatEditor();
+      if (!ed) {
+        sendResponse({ ok: false, error: '未找到聊天输入框' });
+        return;
+      }
+      const ok = setOrPrependEditorText(ed, req.snippet || '', false);
+      if (ok) showToast(`✨ 已把 ${req.count || 0} 条星盘记忆塞进输入框！`);
+      sendResponse({ ok });
+      return;
+    }
+  });
+})();

@@ -1,0 +1,13 @@
+# 个人隐私、密钥、本地同步状态与私人测试脚本（推送 GitHub 时绝不提交！）
+.env
+config.json
+sync_state.json
+pending_mem0.json
+diary_backups/
+data/
+test_sandbox/
+test_bridge_e2e.py
+test_v11_inject.py
+test_extension_ui.py
+__pycache__/
+*.pyc
