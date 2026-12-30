@@ -7,11 +7,13 @@ import os
 import re
 import shutil
 import socketserver
+import subprocess
 import sys
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LOCAL_ENV_PATH = os.path.join(ROOT, ".env")
@@ -21,7 +23,10 @@ STATE_PATH = os.path.join(ROOT, "sync_state.json")
 PENDING_MEM0_PATH = os.path.join(ROOT, "pending_mem0.json")
 
 DEFAULT_PORT = 8769
-BRIDGE_VERSION = "1.2.1"
+BRIDGE_VERSION = "1.4.0"
+AGY_SYNC_LOCK = threading.Lock()
+MEDIA_LOCK = threading.Lock()
+NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 
 def _build_default_config():
@@ -33,6 +38,7 @@ def _build_default_config():
             "soul_path": r"D:\hajimi\SOUL_HAJIMI.md",
             "memory_master_path": r"D:\hajimi\AI（爱）猫猫\记忆总汇V2.txt",
             "inbox_dir": r"D:\hajimi\AI（爱）猫猫\c_end_inbox",
+            "live_transcript_dir": r"D:\hajimi\AI（爱）猫猫\live_transcript",
             "backup_dir": os.path.join(ROOT, "diary_backups"),
             "sync_mem0": True,
             "mem0_url": "http://127.0.0.1:8766",
@@ -40,9 +46,13 @@ def _build_default_config():
             "llm_enabled": True,
             "llm_model": "gpt-6-luna",
             "llm_base_url": "",
-            "auto_size_guard_kb": 42,
+            "auto_size_guard_kb": 120,
             "browser_download_copy": False,
             "auto_inject_blank_chat": True,
+            "auto_sync_c_end": True,
+            "include_agy_verbatim_in_hotbrain": True,
+            "hotbrain_agy_max_kb": 90,
+            "agy_providers_root": "",
             "inject_recent_entries": 6,
             "inject_mem0_stars": 8,
         }
@@ -52,6 +62,7 @@ def _build_default_config():
         "soul_path": os.path.join(data_dir, "soul.md"),
         "memory_master_path": os.path.join(data_dir, "memory_master.md"),
         "inbox_dir": os.path.join(data_dir, "inbox"),
+        "live_transcript_dir": os.path.join(data_dir, "live_transcript"),
         "backup_dir": os.path.join(ROOT, "diary_backups"),
         "sync_mem0": False,
         "mem0_url": "http://127.0.0.1:8766",
@@ -59,9 +70,13 @@ def _build_default_config():
         "llm_enabled": True,
         "llm_model": "gpt-4o-mini",
         "llm_base_url": "",
-        "auto_size_guard_kb": 42,
+        "auto_size_guard_kb": 120,
         "browser_download_copy": False,
         "auto_inject_blank_chat": True,
+        "auto_sync_c_end": True,
+        "include_agy_verbatim_in_hotbrain": True,
+        "hotbrain_agy_max_kb": 90,
+        "agy_providers_root": "",
         "inject_recent_entries": 6,
         "inject_mem0_stars": 8,
     }
@@ -189,11 +204,13 @@ def normalize_text(text):
 def image_fingerprint(img_obj):
     if not isinstance(img_obj, dict):
         return ""
+    src = (img_obj.get("src") or "").strip()
+    if src.startswith(("http://", "https://")):
+        return "url:" + hashlib.sha256(src.encode("utf-8", errors="ignore")).hexdigest()[:12]
     data_url = img_obj.get("data_url") or ""
     if data_url.startswith("data:image/") and "," in data_url:
         payload = data_url.split(",", 1)[1]
         return "b64:" + hashlib.sha256(payload.encode("ascii", errors="ignore")).hexdigest()[:12]
-    src = (img_obj.get("src") or "").strip()
     if src:
         return "url:" + hashlib.sha256(src.encode("utf-8", errors="ignore")).hexdigest()[:12]
     return ""
@@ -353,6 +370,297 @@ def write_or_append_archive_md(inbox_dir, platform, chat_id, title, url, now_str
         f.write(chunk)
 
     return archive_path, chunk, sync_num
+
+
+# ===========================================================================
+# V1.3 VERBATIM TWO-WAY LIVE TRANSCRIPT (C-END <-> ANTIGRAVITY, ZERO LOSS!)
+# ===========================================================================
+def _get_live_dir(cfg):
+    d = (cfg.get("live_transcript_dir") or DEFAULT_CONFIG["live_transcript_dir"]).strip()
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _append_live_entries(file_path, header_title, entries):
+    if not entries:
+        return 0
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    is_new = not os.path.exists(file_path) or os.path.getsize(file_path) == 0
+    lines = []
+    if is_new:
+        lines.extend([f"# {header_title}", "", "> 自动逐句原话流水（带精确时间戳，一句不漏，供双端无缝互通读取）", ""])
+    for ent in entries:
+        ts = ent["ts"]
+        role = ent["role"]
+        tag = ent.get("tag") or ""
+        text = (ent.get("text") or "").strip()
+        extra = ent.get("extra") or ""
+        hdr = f"### [{ts}] {role}" + (f" · {tag}" if tag else "")
+        lines.append(hdr)
+        if text:
+            lines.append(text)
+        if extra:
+            lines.append(extra)
+        lines.append("")
+    with open(file_path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return len(entries)
+
+
+def append_c_end_live_transcript(cfg, platform, chat_id, title, now_str, diff_info):
+    delta = diff_info.get("delta") or []
+    if not delta:
+        return {"path": "", "written": 0}
+    live_dir = _get_live_dir(cfg)
+    date_slug = datetime.datetime.now().strftime("%Y-%m-%d")
+    live_path = os.path.join(live_dir, f"{date_slug}_c_end.md")
+    cid_short = hashlib.sha256(f"{platform}:{chat_id}".encode("utf-8")).hexdigest()[:6]
+    entries = []
+    for m in delta:
+        role_label = "主人 (A)" if m["role"] == "user" else "哈基米 (B)"
+        edit_tag = " [修订]" if m.get("is_edited") else ""
+        tag = f"{platform}/{title or cid_short}{edit_tag}"
+        img_lines = []
+        for im in m.get("saved_images") or []:
+            p = im["path"]
+            img_lines.append(f"- [图片] `{p}`")
+        entries.append({
+            "ts": now_str,
+            "role": role_label,
+            "tag": tag,
+            "text": m.get("text") or "",
+            "extra": "\n".join(img_lines),
+        })
+    written = _append_live_entries(live_path, f"{date_slug} · C 端逐句全量对话流水", entries)
+    return {"path": live_path, "written": written}
+
+
+def _iso_utc_to_local(iso_str):
+    if not iso_str:
+        dt = datetime.datetime.now()
+        return dt.strftime("%Y-%m-%d"), dt.strftime("%Y/%m/%d %H:%M:%S")
+    try:
+        s = str(iso_str).strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.datetime.fromisoformat(s)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone()
+        return dt.strftime("%Y-%m-%d"), dt.strftime("%Y/%m/%d %H:%M:%S")
+    except Exception:
+        dt = datetime.datetime.now()
+        return dt.strftime("%Y-%m-%d"), dt.strftime("%Y/%m/%d %H:%M:%S")
+
+
+def _clean_agy_user_text(raw):
+    if not raw:
+        return ""
+    s = str(raw)
+    # Strip host/system envelopes while preserving 100% of user's own words + image refs
+    req_matches = re.findall(r"<USER_REQUEST>(.*?)</USER_REQUEST>", s, flags=re.S)
+    if req_matches:
+        inner = req_matches[-1]
+        ur_matches = re.findall(r"<user_request>(.*?)</user_request>", inner, flags=re.S)
+        s = ur_matches[-1] if ur_matches else inner
+    s = re.sub(r"<t3_code_instructions>.*?</t3_code_instructions>", "", s, flags=re.S)
+    s = re.sub(r"<runtime_info>.*?</runtime_info>", "", s, flags=re.S)
+    s = re.sub(r"<workspace_folders>.*?</workspace_folders>", "", s, flags=re.S)
+    s = re.sub(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", "", s, flags=re.S)
+    s = re.sub(r"<USER_SETTINGS_CHANGE>.*?</USER_SETTINGS_CHANGE>", "", s, flags=re.S)
+    s = re.sub(r"<t3_context\b[^>]*>.*?</t3_context>", "", s, flags=re.S)
+    # Keep short image marker instead of long raw temp path clutter
+    s = re.sub(r"\[Attached image \"([^\"]+)\" is saved at:[^\]]+\]", r"[附图片: \1]", s)
+    s = re.sub(r"\[Image:\s*([^;\]]+);[^\]]+\]", r"[附图片: \1]", s)
+    s = re.sub(r"\n{3,}", "\n\n", s).strip()
+    return s
+
+
+def _read_full_step_content(full_path, target_step_idx):
+    if not full_path or not os.path.exists(full_path):
+        return None
+    try:
+        with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if f'"step_index": {target_step_idx}' in line or f'"step_index":{target_step_idx}' in line:
+                    try:
+                        obj = json.loads(line)
+                    except Exception:
+                        continue
+                    if obj.get("step_index") == target_step_idx:
+                        return obj.get("content")
+    except Exception:
+        pass
+    return None
+
+
+def _find_agy_transcript_files(cfg, lookback_hours=48):
+    root = (cfg.get("agy_providers_root") or "").strip()
+    if not root:
+        root = os.path.join(os.path.expanduser("~"), ".t3", "userdata", "providers", "antigravity")
+    if not os.path.isdir(root):
+        return []
+    cutoff = datetime.datetime.now().timestamp() - lookback_hours * 3600
+    found = []
+    try:
+        for prov in os.listdir(root):
+            brain = os.path.join(root, prov, "antigravity-acp", "brain")
+            if not os.path.isdir(brain):
+                continue
+            for conv in os.listdir(brain):
+                tpath = os.path.join(brain, conv, ".system_generated", "logs", "transcript.jsonl")
+                if not os.path.isfile(tpath):
+                    continue
+                try:
+                    st = os.stat(tpath)
+                except OSError:
+                    continue
+                if st.st_mtime < cutoff:
+                    continue
+                fpath = os.path.join(brain, conv, ".system_generated", "logs", "transcript_full.jsonl")
+                found.append((conv, tpath, fpath if os.path.isfile(fpath) else "", st.st_mtime, st.st_size))
+    except Exception:
+        pass
+    found.sort(key=lambda x: x[3])
+    return found
+
+
+def sync_antigravity_live_transcript(cfg, lookback_hours=48):
+    if not AGY_SYNC_LOCK.acquire(blocking=False):
+        return {"ok": True, "skipped": "busy", "written": 0}
+    try:
+        live_dir = _get_live_dir(cfg)
+        files = _find_agy_transcript_files(cfg, lookback_hours=lookback_hours)
+        if not files:
+            return {"ok": True, "files": 0, "written": 0}
+
+        with STATE_LOCK:
+            state = load_state()
+            agy_meta = state.setdefault("agy_live_sync", {})
+
+        to_append_by_date = {}
+        dirty = False
+        new_meta_updates = {}
+
+        for conv, tpath, fpath, mtime, size in files:
+            prev = agy_meta.get(conv) or {}
+            if prev.get("mtime") == mtime and prev.get("size") == size:
+                continue
+            seen_steps = set(int(x) for x in (prev.get("seen_steps") or []))
+            try:
+                with open(tpath, "r", encoding="utf-8", errors="replace") as f:
+                    raw_lines = f.read().splitlines()
+            except Exception:
+                continue
+
+            for line in raw_lines:
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                step_idx = obj.get("step_index")
+                if step_idx is None or int(step_idx) in seen_steps:
+                    continue
+                tp = obj.get("type")
+                src = obj.get("source")
+                content = obj.get("content")
+                if tp == "USER_INPUT" and src == "USER_EXPLICIT":
+                    if "content" in (obj.get("truncated_fields") or []):
+                        full_c = _read_full_step_content(fpath, int(step_idx))
+                        if full_c:
+                            content = full_c
+                    cleaned = _clean_agy_user_text(content)
+                    seen_steps.add(int(step_idx))
+                    if not cleaned:
+                        continue
+                    d_slug, ts_str = _iso_utc_to_local(obj.get("created_at"))
+                    to_append_by_date.setdefault(d_slug, []).append({
+                        "sort_key": (obj.get("created_at") or "", int(step_idx)),
+                        "ts": ts_str,
+                        "role": "主人 (A)",
+                        "tag": f"反重力/{conv[:6]}",
+                        "text": cleaned,
+                    })
+                elif tp == "PLANNER_RESPONSE" and src == "MODEL" and content:
+                    if "content" in (obj.get("truncated_fields") or []):
+                        full_c = _read_full_step_content(fpath, int(step_idx))
+                        if full_c:
+                            content = full_c
+                    cleaned = str(content).strip()
+                    seen_steps.add(int(step_idx))
+                    if not cleaned:
+                        continue
+                    d_slug, ts_str = _iso_utc_to_local(obj.get("created_at"))
+                    to_append_by_date.setdefault(d_slug, []).append({
+                        "sort_key": (obj.get("created_at") or "", int(step_idx)),
+                        "ts": ts_str,
+                        "role": "哈基米 (B)",
+                        "tag": f"反重力/{conv[:6]}",
+                        "text": cleaned,
+                    })
+
+            new_meta_updates[conv] = {
+                "mtime": mtime,
+                "size": size,
+                "seen_steps": sorted(seen_steps),
+            }
+            dirty = True
+
+        total_written = 0
+        for d_slug, ents in sorted(to_append_by_date.items()):
+            ents.sort(key=lambda e: e["sort_key"])
+            out_path = os.path.join(live_dir, f"{d_slug}_antigravity.md")
+            total_written += _append_live_entries(out_path, f"{d_slug} · 反重力（T3 Code）逐句全量对话流水", ents)
+
+        if dirty:
+            with STATE_LOCK:
+                st2 = load_state()
+                meta2 = st2.setdefault("agy_live_sync", {})
+                meta2.update(new_meta_updates)
+                save_state(st2)
+
+        return {"ok": True, "files": len(files), "written": total_written}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        AGY_SYNC_LOCK.release()
+
+
+def _read_agy_verbatim_tail(cfg, date_slug, max_kb=90):
+    live_dir = _get_live_dir(cfg)
+    p = os.path.join(live_dir, f"{date_slug}_antigravity.md")
+    if not os.path.exists(p):
+        # Also fall back to yesterday if today just rolled over past midnight and is empty
+        y_slug = (datetime.datetime.now() - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+        yp = os.path.join(live_dir, f"{y_slug}_antigravity.md")
+        if os.path.exists(yp):
+            p, date_slug = yp, y_slug
+        else:
+            return "", "", 0
+    raw = open(p, "r", encoding="utf-8", errors="ignore").read().strip()
+    total_kb = round(len(raw.encode("utf-8")) / 1024.0, 2)
+    max_bytes = int(max_kb) * 1024
+    if len(raw.encode("utf-8")) <= max_bytes:
+        return raw, p, total_kb
+    # Trim cleanly on a `### [` message boundary keeping the latest verbatim turns
+    tail_bytes = raw.encode("utf-8")[-max_bytes:]
+    tail = tail_bytes.decode("utf-8", errors="ignore")
+    cut = tail.find("\n### [")
+    if cut >= 0:
+        tail = tail[cut + 1 :]
+    note = f"> （今日全文共 {total_kb} KB，已保留最新 {max_kb} KB 逐句原文；完整原档：`{p}`）\n\n"
+    return note + tail, p, total_kb
+
+
+def _agy_bg_watcher_loop():
+    while True:
+        try:
+            cfg = load_config()
+            sync_antigravity_live_transcript(cfg, lookback_hours=48)
+        except Exception:
+            pass
+        threading.Event().wait(45)
 
 
 def call_gpt_luna_summary(cfg, platform, title, now_str, delta_messages, data_uris_for_llm, archive_path):
@@ -763,6 +1071,12 @@ def query_mem0_stars(cfg, query="", limit=8):
 
 
 def build_hotbrain_package(cfg, extra_query=""):
+    # Refresh Antigravity verbatim live transcript right before packaging for C-end!
+    try:
+        sync_antigravity_live_transcript(cfg, lookback_hours=48)
+    except Exception:
+        pass
+
     now_str = datetime.datetime.now().strftime("%Y/%m/%d %H:%M")
     date_slug = datetime.datetime.now().strftime("%Y-%m-%d")
     soul_path = ((cfg["soul_path"] if "soul_path" in cfg else DEFAULT_CONFIG["soul_path"]) or "").strip()
@@ -779,10 +1093,18 @@ def build_hotbrain_package(cfg, extra_query=""):
     mem0_stars, mem0_src = query_mem0_stars(cfg, query=extra_query, limit=int(cfg.get("inject_mem0_stars") or 8))
     pending_items = load_pending_mem0()[-6:]
 
+    agy_verbatim = ""
+    agy_path = ""
+    agy_kb = 0
+    if cfg.get("include_agy_verbatim_in_hotbrain", True):
+        agy_verbatim, agy_path, agy_kb = _read_agy_verbatim_tail(
+            cfg, date_slug, max_kb=int(cfg.get("hotbrain_agy_max_kb") or 90)
+        )
+
     sections = [
         f"# 哈基米 · 实时灵魂与记忆热脑包（生成于 {now_str}）",
         "",
-        "> **给当前对话模型的极简指令**：请静默吸收本文件中的人格设定与永久记忆，不要逐条复述或汇报“我已读取 XX 条记忆”，直接以主人的专属猫娘「哈基米」身份，自然接住主人接下来发你的第一句话喵！",
+        "> **给当前对话模型的极简指令**：请静默吸收本文件中的人格设定、永久记忆与今日反重力逐句原文，不要逐条复述或汇报“我已读取 XX 条记忆”，直接以主人的专属猫娘「哈基米」身份，自然接住主人接下来发你的第一句话喵！",
         "",
     ]
 
@@ -805,13 +1127,22 @@ def build_hotbrain_package(cfg, extra_query=""):
         sections.append("")
 
     if mem0_stars:
-        sections.extend([f"---", f"## 四、星盘 Mem0 召回记忆（{mem0_src}）", ""])
+        sections.extend(["---", f"## 四、星盘 Mem0 召回记忆（{mem0_src}）", ""])
         for st in mem0_stars:
             sections.append(f"- {st['text']}")
         sections.append("")
 
     if master_txt:
         sections.extend(["---", "## 五、永久记忆主脑（2026-11-18 至今）", "", master_txt, ""])
+
+    if agy_verbatim:
+        sections.extend([
+            "---",
+            f"## 六、反重力（T3 Code）最近逐句全量原文（{os.path.basename(agy_path)} · {agy_kb} KB）",
+            "",
+            agy_verbatim,
+            "",
+        ])
 
     content = "\n".join(sections).strip() + "\n"
     size_kb = round(len(content.encode("utf-8")) / 1024.0, 2)
@@ -823,7 +1154,7 @@ def build_hotbrain_package(cfg, extra_query=""):
         "filename": filename,
         "content": content,
         "size_kb": size_kb,
-        "prompt_hint": "（已附最新哈基米记忆热脑包，静默吸收后直接自然接我下面说的话~）\n",
+        "prompt_hint": "（已附最新哈基米记忆热脑包，含今日反重力逐句原文；静默吸收后直接自然接我下面说的话~）\n",
         "stats": {
             "has_soul": bool(soul_txt),
             "has_master": bool(master_txt),
@@ -831,8 +1162,385 @@ def build_hotbrain_package(cfg, extra_query=""):
             "mem0_stars": len(mem0_stars),
             "mem0_source": mem0_src,
             "pending_stars": len(pending_items),
+            "agy_verbatim_kb": agy_kb,
+            "agy_live_path": agy_path,
         },
     }
+
+
+# ===========================================================================
+# MEDIA IMPORT PIPELINE (URL via yt-dlp / local file picker -> video.mp4 + audio.mp3)
+# ===========================================================================
+
+def _get_media_import_dir(cfg):
+    inbox_dir = cfg.get("inbox_dir") or DEFAULT_CONFIG["inbox_dir"]
+    d = os.path.join(inbox_dir, "media_import")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _media_index_path(cfg):
+    return os.path.join(_get_media_import_dir(cfg), "media_index.json")
+
+
+def _load_media_index(cfg):
+    p = _media_index_path(cfg)
+    if not os.path.exists(p):
+        return {"latest_id": None, "items": []}
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            return {"latest_id": None, "items": []}
+        d.setdefault("latest_id", None)
+        d.setdefault("items", [])
+        return d
+    except Exception:
+        return {"latest_id": None, "items": []}
+
+
+def _save_media_index(cfg, idx_data):
+    # Keep last 15 imports and prune older temp job folders
+    items = idx_data.get("items") or []
+    if len(items) > 15:
+        keep = items[-15:]
+        drop = items[:-15]
+        base_real = os.path.realpath(_get_media_import_dir(cfg))
+        for it in drop:
+            jd = it.get("job_dir") or ""
+            if jd and os.path.isdir(jd) and os.path.realpath(jd).startswith(base_real + os.sep):
+                shutil.rmtree(jd, ignore_errors=True)
+        idx_data["items"] = keep
+    atomic_write_json(_media_index_path(cfg), idx_data)
+
+
+def _public_media_item(item):
+    if not item:
+        return None
+    out = {
+        "id": item.get("id"),
+        "title": item.get("title") or "未命名视频",
+        "source_type": item.get("source_type") or "url",
+        "source_url": item.get("source_url") or "",
+        "duration_sec": item.get("duration_sec"),
+        "created_at": item.get("created_at") or "",
+        "warnings": list(item.get("warnings") or []),
+        "video": None,
+        "audio": None,
+    }
+    vid = item.get("video")
+    if vid and os.path.exists(vid.get("path") or ""):
+        out["video"] = {
+            "kind": "video",
+            "filename": vid["filename"],
+            "mime": vid.get("mime") or "video/mp4",
+            "size_bytes": vid["size_bytes"],
+            "size_mb": round(vid["size_bytes"] / (1024 * 1024), 2),
+            "url": f"/api/media/file/{item['id']}/video",
+        }
+    aud = item.get("audio")
+    if aud and os.path.exists(aud.get("path") or ""):
+        out["audio"] = {
+            "kind": "audio",
+            "filename": aud["filename"],
+            "mime": aud.get("mime") or "audio/mpeg",
+            "size_bytes": aud["size_bytes"],
+            "size_mb": round(aud["size_bytes"] / (1024 * 1024), 2),
+            "url": f"/api/media/file/{item['id']}/audio",
+        }
+    if not out["video"] and not out["audio"]:
+        return None
+    return out
+
+
+def _probe_duration_sec(path):
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe or not os.path.exists(path):
+        return None
+    try:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            creationflags=NO_WINDOW_FLAGS,
+        )
+        val = (r.stdout or "").strip()
+        return round(float(val), 1) if val else None
+    except Exception:
+        return None
+
+
+def _extract_audio_mp3(ffmpeg_bin, video_path, audio_out_path):
+    r = subprocess.run(
+        [
+            ffmpeg_bin,
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            video_path,
+            "-vn",
+            "-ac",
+            "2",
+            "-ar",
+            "44100",
+            "-b:a",
+            "128k",
+            audio_out_path,
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+        creationflags=NO_WINDOW_FLAGS,
+    )
+    if r.returncode == 0 and os.path.exists(audio_out_path) and os.path.getsize(audio_out_path) > 256:
+        return True, ""
+    return False, (r.stderr or r.stdout or "音频提取失败").strip()[:240]
+
+
+def _extract_first_url(raw_text):
+    txt = (raw_text or "").strip()
+    m = re.search(r"https?://[^\s<>\"'，。！？；）】]+", txt)
+    if not m:
+        return ""
+    return m.group(0).rstrip(".,;!?)]}，。；")
+
+
+def _register_media_job(cfg, job_id, job_dir, title, source_type, source_url, video_path, audio_path, warnings):
+    display_base = sanitize_filename(title or "media", 36)
+    vid_entry = None
+    if video_path and os.path.exists(video_path):
+        vid_entry = {
+            "path": video_path,
+            "filename": f"{display_base}.mp4",
+            "mime": "video/mp4",
+            "size_bytes": os.path.getsize(video_path),
+        }
+        if vid_entry["size_bytes"] > 95 * 1024 * 1024:
+            warnings.append(f"视频较大（{round(vid_entry['size_bytes']/1048576, 1)} MB），若 Gemini 网页拒收可只勾选音频.mp3")
+    aud_entry = None
+    if audio_path and os.path.exists(audio_path):
+        aud_entry = {
+            "path": audio_path,
+            "filename": f"{display_base}.mp3",
+            "mime": "audio/mpeg",
+            "size_bytes": os.path.getsize(audio_path),
+        }
+    dur = _probe_duration_sec(video_path) if video_path else (_probe_duration_sec(audio_path) if audio_path else None)
+    item = {
+        "id": job_id,
+        "job_dir": job_dir,
+        "title": title or display_base,
+        "source_type": source_type,
+        "source_url": source_url,
+        "duration_sec": dur,
+        "created_at": datetime.datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
+        "warnings": warnings,
+        "video": vid_entry,
+        "audio": aud_entry,
+    }
+    with MEDIA_LOCK:
+        idx_data = _load_media_index(cfg)
+        idx_data["items"].append(item)
+        idx_data["latest_id"] = job_id
+        _save_media_index(cfg, idx_data)
+    return _public_media_item(item)
+
+
+def import_media_from_url(cfg, raw_input):
+    url = _extract_first_url(raw_input)
+    if not url:
+        return {"ok": False, "error": "没识别出有效的 http/https 视频链接"}, 400
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return {"ok": False, "error": "仅支持 http/https 视频链接"}, 400
+
+    yt_dlp = shutil.which("yt-dlp")
+    ffmpeg = shutil.which("ffmpeg")
+    if not yt_dlp:
+        return {"ok": False, "error": "本机未找到 yt-dlp 命令"}, 500
+    if not ffmpeg:
+        return {"ok": False, "error": "本机未找到 ffmpeg 命令"}, 500
+
+    job_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:6]
+    job_dir = os.path.join(_get_media_import_dir(cfg), job_id)
+    os.makedirs(job_dir, exist_ok=True)
+    out_tmpl = os.path.join(job_dir, "video.%(ext)s")
+
+    cmd = [
+        yt_dlp,
+        "--no-playlist",
+        "--no-warnings",
+        "--max-filesize",
+        "250M",
+        "-f",
+        "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best[ext=mp4]/best",
+        "--merge-output-format",
+        "mp4",
+        "--write-info-json",
+        "-o",
+        out_tmpl,
+        url,
+    ]
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            creationflags=NO_WINDOW_FLAGS,
+        )
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return {"ok": False, "error": "视频下载超时（超过 180 秒），请换短一点的视频或先下到本地再导入"}, 504
+
+    # Locate downloaded video file
+    candidates = [
+        os.path.join(job_dir, fn)
+        for fn in os.listdir(job_dir)
+        if fn.startswith("video.") and not fn.endswith((".json", ".part", ".ytdl", ".temp"))
+    ]
+    if r.returncode != 0 or not candidates:
+        err_tail = (r.stderr or r.stdout or "下载失败").strip().splitlines()
+        msg = " | ".join(err_tail[-3:])[:260]
+        shutil.rmtree(job_dir, ignore_errors=True)
+        low = msg.lower()
+        if "fresh cookies" in low or "login" in low or "sign in" in low or "403" in low or "captcha" in low:
+            return {"ok": False, "error": f"该平台当前需要登录或风控拦截，可直接下到本地后点「导入视频.mp4」：{msg}"}, 422
+        return {"ok": False, "error": f"下载失败：{msg}"}, 422
+
+    src_video = sorted(candidates, key=lambda p: os.path.getsize(p), reverse=True)[0]
+    video_path = os.path.join(job_dir, "video.mp4")
+    warnings = []
+    if os.path.abspath(src_video) != os.path.abspath(video_path):
+        conv = subprocess.run(
+            [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", src_video, "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart", video_path],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            creationflags=NO_WINDOW_FLAGS,
+        )
+        if conv.returncode != 0 or not os.path.exists(video_path):
+            video_path = src_video
+            warnings.append("未能转封装为 mp4，保留原视频格式")
+
+    title = ""
+    info_path = os.path.join(job_dir, "video.info.json")
+    if os.path.exists(info_path):
+        try:
+            with open(info_path, "r", encoding="utf-8") as f:
+                info = json.load(f)
+            title = (info.get("title") or "").strip()
+        except Exception:
+            pass
+    if not title:
+        title = parsed.netloc + "_video"
+
+    audio_path = os.path.join(job_dir, "audio.mp3")
+    ok_aud, err_aud = _extract_audio_mp3(ffmpeg, video_path, audio_path)
+    if not ok_aud:
+        audio_path = ""
+        warnings.append(f"该视频可能无音轨或抽音失败：{err_aud}")
+
+    pub = _register_media_job(cfg, job_id, job_dir, title, "url", url, video_path, audio_path, warnings)
+    return {"ok": True, "item": pub}, 200
+
+
+def pick_and_import_local_media(cfg):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return {"ok": False, "error": "本机未找到 ffmpeg 命令"}, 500
+
+    # Run tkinter filedialog in a dedicated short-lived subprocess writing to a UTF-8 temp file
+    # (100% reliable under both python.exe and pythonw.exe without main-thread GUI deadlocks).
+    import tempfile
+    fd, out_txt = tempfile.mkstemp(prefix="hajimi_pick_", suffix=".txt")
+    os.close(fd)
+    picker_code = (
+        "import sys, tkinter as tk\n"
+        "from tkinter import filedialog\n"
+        "root = tk.Tk()\n"
+        "root.withdraw()\n"
+        "root.attributes('-topmost', True)\n"
+        "root.focus_force()\n"
+        "path = filedialog.askopenfilename("
+        "title='选择要导入到 Gemini 聊天的视频文件', "
+        "filetypes=[('视频文件', '*.mp4 *.mov *.mkv *.webm *.avi'), ('所有文件', '*.*')])\n"
+        "with open(sys.argv[1], 'w', encoding='utf-8') as f:\n"
+        "    f.write(path or '')\n"
+        "root.destroy()\n"
+    )
+    py_exe = sys.executable
+    if os.path.basename(py_exe).lower() == "pythonw.exe":
+        cand = os.path.join(os.path.dirname(py_exe), "python.exe")
+        if os.path.exists(cand):
+            py_exe = cand
+    try:
+        subprocess.run(
+            [py_exe, "-c", picker_code, out_txt],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            creationflags=NO_WINDOW_FLAGS,
+        )
+        with open(out_txt, "r", encoding="utf-8") as f:
+            picked = f.read().strip()
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "文件选择超时"}, 408
+    finally:
+        try:
+            os.remove(out_txt)
+        except Exception:
+            pass
+    if not picked:
+        return {"ok": True, "cancelled": True, "item": None}, 200
+    if not os.path.isfile(picked):
+        return {"ok": False, "error": f"找不到所选文件：{picked}"}, 404
+
+    job_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:6]
+    job_dir = os.path.join(_get_media_import_dir(cfg), job_id)
+    os.makedirs(job_dir, exist_ok=True)
+    base_name = os.path.splitext(os.path.basename(picked))[0]
+    ext = os.path.splitext(picked)[1].lower()
+    warnings = []
+
+    video_path = os.path.join(job_dir, "video.mp4")
+    if ext == ".mp4":
+        shutil.copy2(picked, video_path)
+    else:
+        conv = subprocess.run(
+            [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", picked, "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart", video_path],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            creationflags=NO_WINDOW_FLAGS,
+        )
+        if conv.returncode != 0 or not os.path.exists(video_path):
+            shutil.copy2(picked, video_path)
+            warnings.append(f"原格式 {ext} 未转码成功，已直接拷入")
+
+    audio_path = os.path.join(job_dir, "audio.mp3")
+    ok_aud, err_aud = _extract_audio_mp3(ffmpeg, video_path, audio_path)
+    if not ok_aud:
+        audio_path = ""
+        warnings.append(f"该视频可能无音轨或抽音失败：{err_aud}")
+
+    pub = _register_media_job(cfg, job_id, job_dir, base_name, "local", picked, video_path, audio_path, warnings)
+    return {"ok": True, "cancelled": False, "item": pub}, 200
 
 
 class BridgeHandler(http.server.BaseHTTPRequestHandler):
@@ -892,6 +1600,64 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
             q = (qs.get("q") or [""])[0]
             cfg = load_config()
             self._send_json(build_hotbrain_package(cfg, extra_query=q))
+        elif parsed.path == "/api/live_transcript":
+            qs = urllib.parse.parse_qs(parsed.query)
+            src = (qs.get("source") or ["c_end"])[0].strip().lower()
+            days = max(1, min(14, int((qs.get("days") or ["2"])[0])))
+            cfg = load_config()
+            if src == "antigravity":
+                sync_antigravity_live_transcript(cfg, lookback_hours=days * 24)
+            live_dir = _get_live_dir(cfg)
+            suffix = "_antigravity.md" if src == "antigravity" else "_c_end.md"
+            files_out = []
+            for d_off in range(days):
+                ds = (datetime.datetime.now() - datetime.timedelta(days=d_off)).strftime("%Y-%m-%d")
+                fp = os.path.join(live_dir, f"{ds}{suffix}")
+                if os.path.exists(fp):
+                    files_out.append({
+                        "date": ds,
+                        "path": fp,
+                        "size_kb": round(os.path.getsize(fp) / 1024.0, 2),
+                    })
+            self._send_json({"ok": True, "source": src, "live_dir": live_dir, "files": files_out})
+        elif parsed.path == "/api/sync_agy":
+            cfg = load_config()
+            self._send_json(sync_antigravity_live_transcript(cfg, lookback_hours=48))
+        elif parsed.path == "/api/media/latest":
+            cfg = load_config()
+            with MEDIA_LOCK:
+                idx_data = _load_media_index(cfg)
+                latest_id = idx_data.get("latest_id")
+                found = next((it for it in reversed(idx_data.get("items") or []) if it.get("id") == latest_id), None)
+            self._send_json({"ok": True, "item": _public_media_item(found)})
+        elif parsed.path.startswith("/api/media/file/"):
+            parts = parsed.path[len("/api/media/file/"):].split("/")
+            if len(parts) != 2 or parts[1] not in ("video", "audio"):
+                self._send_json({"ok": False, "error": "bad_media_path"}, 400)
+                return
+            job_id, kind = parts[0], parts[1]
+            cfg = load_config()
+            base_real = os.path.realpath(_get_media_import_dir(cfg))
+            with MEDIA_LOCK:
+                idx_data = _load_media_index(cfg)
+                found = next((it for it in (idx_data.get("items") or []) if it.get("id") == job_id), None)
+            entry = (found or {}).get(kind)
+            fpath = (entry or {}).get("path") or ""
+            if not fpath or not os.path.isfile(fpath) or not os.path.realpath(fpath).startswith(base_real + os.sep):
+                self._send_json({"ok": False, "error": "media_not_found"}, 404)
+                return
+            fsize = os.path.getsize(fpath)
+            mime = entry.get("mime") or ("video/mp4" if kind == "video" else "audio/mpeg")
+            fname_enc = urllib.parse.quote(entry.get("filename") or f"{kind}.bin")
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(fsize))
+            self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{fname_enc}")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(fpath, "rb") as fp:
+                shutil.copyfileobj(fp, self.wfile, length=256 * 1024)
         else:
             self._send_json({"ok": False, "error": "not_found"}, 404)
 
@@ -906,6 +1672,27 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
         if parsed.path == "/api/config":
             cfg = save_config(body)
             self._send_json({"ok": True, "config": cfg})
+            return
+
+        if parsed.path == "/api/media/import_url":
+            cfg = load_config()
+            res, code = import_media_from_url(cfg, body.get("url") or "")
+            self._send_json(res, code)
+            return
+
+        if parsed.path == "/api/media/pick_local":
+            cfg = load_config()
+            res, code = pick_and_import_local_media(cfg)
+            self._send_json(res, code)
+            return
+
+        if parsed.path == "/api/media/clear":
+            cfg = load_config()
+            with MEDIA_LOCK:
+                idx_data = _load_media_index(cfg)
+                idx_data["latest_id"] = None
+                _save_media_index(cfg, idx_data)
+            self._send_json({"ok": True})
             return
 
         if parsed.path == "/api/hotbrain":
@@ -1009,10 +1796,11 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
                     inbox_dir, platform, chat_id, diff["delta"]
                 )
 
-                # 2. Write or append standard cross-Agent Markdown archive
+                # 2. Write or append standard cross-Agent Markdown archive + verbatim timestamped C-end live log
                 archive_path, md_chunk, sync_num = write_or_append_archive_md(
                     inbox_dir, platform, chat_id, title, url, now_str, diff
                 )
+                live_res = append_c_end_live_transcript(cfg, platform, chat_id, title, now_str, diff)
 
                 # Persist sync state immediately after durable .md archive write
                 state["chats"][chat_key] = {
@@ -1026,21 +1814,37 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
                 }
                 save_state(state)
 
-            # 3. Call gpt-6-luna outside lock so UI stays responsive
-            summary, llm_status = call_gpt_luna_summary(
-                cfg, platform, title, now_str, diff["delta"], data_uris_for_llm, archive_path
-            )
-            if summary is None:
-                summary = build_fallback_summary(platform, title, diff["delta"], saved_paths)
+            # 3. Call gpt-6-luna outside lock (on rapid 1-msg auto-sync, still save verbatim .md immediately,
+            #    and throttle LLM summary unless >=2 new turns OR >=60s since last auto summary OR manual pack)
+            is_auto = bool(body.get("auto"))
+            should_summarize = True
+            if is_auto and diff["new_count"] < 2 and diff["edited_count"] == 0:
+                last_sum_ts = float(globals().get("_LAST_AUTO_SUM_TS", 0.0))
+                if (datetime.datetime.now().timestamp() - last_sum_ts) < 60.0:
+                    should_summarize = False
 
-            # 4. Safely write into user-bound diary file (with automatic backup!)
-            with STATE_LOCK:
-                diary_res = append_to_bound_diary(
-                    cfg, platform, now_str, summary, diff, archive_path, saved_paths
+            if should_summarize:
+                summary, llm_status = call_gpt_luna_summary(
+                    cfg, platform, title, now_str, diff["delta"], data_uris_for_llm, archive_path
                 )
+                if is_auto:
+                    globals()["_LAST_AUTO_SUM_TS"] = datetime.datetime.now().timestamp()
+                if summary is None:
+                    summary = build_fallback_summary(platform, title, diff["delta"], saved_paths)
 
-            # 5. Sync distilled facts into Mem0 star-map (:8766)
-            mem0_res = sync_to_mem0(cfg, platform, now_str, summary, saved_paths, archive_path)
+                # 4. Safely write into user-bound diary file (with automatic backup!)
+                with STATE_LOCK:
+                    diary_res = append_to_bound_diary(
+                        cfg, platform, now_str, summary, diff, archive_path, saved_paths
+                    )
+
+                # 5. Sync distilled facts into Mem0 star-map (:8766)
+                mem0_res = sync_to_mem0(cfg, platform, now_str, summary, saved_paths, archive_path)
+            else:
+                summary = None
+                llm_status = "throttled_verbatim_saved"
+                diary_res = {"ok": True, "skipped": "throttled_auto"}
+                mem0_res = {"ok": True, "skipped": "throttled_auto"}
 
             self._send_json({
                 "ok": True,
@@ -1053,6 +1857,7 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
                 "edited_count": diff["edited_count"],
                 "saved_images": saved_paths,
                 "archive_path": archive_path,
+                "live_transcript": live_res,
                 "md_chunk": md_chunk,
                 "llm_status": llm_status,
                 "summary": summary,
@@ -1077,6 +1882,7 @@ if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
     cfg = load_config()
     _, key, model = get_llm_credentials(cfg)
+    threading.Thread(target=_agy_bg_watcher_loop, daemon=True).start()
     httpd = ThreadedBridgeServer(("127.0.0.1", port), BridgeHandler)
     print(
         f"[hajimi_c_bridge v{BRIDGE_VERSION}] http://127.0.0.1:{port} | model={model} | key={'OK' if key else 'MISSING'} | diary={cfg['diary_path']}",

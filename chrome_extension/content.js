@@ -2,7 +2,7 @@
 // Supports: Gemini, ChatGPT, Claude, Doubao, DeepSeek (with graceful fallback)
 
 (() => {
-  const BRIDGE_SCRIPT_VER = '1.2.1';
+  const BRIDGE_SCRIPT_VER = '1.4.0';
   if (window.__HAJIMI_C_BRIDGE_VER === BRIDGE_SCRIPT_VER) return;
   window.__HAJIMI_C_BRIDGE_VER = BRIDGE_SCRIPT_VER;
   window.__HAJIMI_C_BRIDGE_LOADED = true;
@@ -307,6 +307,131 @@
     }) || null;
   }
 
+  function findMediaFileInput(mime = '') {
+    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+    if (!inputs.length) return null;
+    const isVid = mime.startsWith('video/');
+    const isAud = mime.startsWith('audio/');
+    return (
+      inputs.find((inp) => {
+        const acc = (inp.getAttribute('accept') || '').toLowerCase().trim();
+        if (!acc || acc.includes('*/*')) return true;
+        if (isVid && (acc.includes('video/') || acc.includes('.mp4'))) return true;
+        if (isAud && (acc.includes('audio/') || acc.includes('.mp3'))) return true;
+        return false;
+      }) || inputs.find((inp) => {
+        const acc = (inp.getAttribute('accept') || '').toLowerCase().trim();
+        return !acc.startsWith('image/');
+      }) || null
+    );
+  }
+
+  function fetchMediaBlobViaBg(url) {
+    return new Promise((resolve, reject) => {
+      const port = chrome.runtime.connect({ name: 'hajimi-media-stream' });
+      const parts = [];
+      let settled = false;
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        try { port.disconnect(); } catch (_) {}
+        reject(new Error(err || '拉取媒体失败'));
+      };
+      port.onMessage.addListener((msg) => {
+        if (msg.type === 'CHUNK' && msg.b64) {
+          const bin = atob(msg.b64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          parts.push(arr);
+        } else if (msg.type === 'DONE') {
+          if (settled) return;
+          settled = true;
+          try { port.disconnect(); } catch (_) {}
+          resolve(parts);
+        } else if (msg.type === 'ERROR') {
+          fail(msg.error);
+        }
+      });
+      port.onDisconnect.addListener(() => {
+        if (!settled) fail('后台传输通道断开，请重试');
+      });
+      port.postMessage({ type: 'FETCH_MEDIA', url });
+    });
+  }
+
+  function attachSingleFileToPage(editor, file) {
+    const inp = findMediaFileInput(file.type);
+    if (inp) {
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        inp.files = dt.files;
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        return 'file_input';
+      } catch (_) {}
+    }
+    try {
+      editor.focus();
+      const dtPaste = new DataTransfer();
+      dtPaste.items.add(file);
+      const pasteEvt = new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dtPaste,
+      });
+      editor.dispatchEvent(pasteEvt);
+      if (!pasteEvt.defaultPrevented) {
+        const dtDrop = new DataTransfer();
+        dtDrop.items.add(file);
+        const dropTarget = editor.closest('form, .input-area, .text-input-field, rich-textarea') || editor;
+        dropTarget.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+        dropTarget.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+        dropTarget.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
+        return 'paste_and_drop';
+      }
+      return 'paste_file';
+    } catch (_) {
+      return 'failed';
+    }
+  }
+
+  async function attachMediaItemsToChat(items) {
+    const editor = findChatEditor();
+    if (!editor) return { ok: false, error: '未找到聊天输入框，请确认页面已加载完' };
+    if (!Array.isArray(items) || !items.length) return { ok: false, error: '请先勾选至少一个文件' };
+
+    const files = [];
+    for (const it of items) {
+      showToast(`⏳ 正在装填 ${it.filename}...`, 2200);
+      const chunks = await fetchMediaBlobViaBg(it.url);
+      files.push(new File(chunks, it.filename, { type: it.mime || 'application/octet-stream' }));
+    }
+
+    const commonInp = findMediaFileInput(files[0].type);
+    const methods = [];
+    if (files.length > 1 && commonInp && commonInp.multiple) {
+      try {
+        const dt = new DataTransfer();
+        for (const f of files) dt.items.add(f);
+        commonInp.files = dt.files;
+        commonInp.dispatchEvent(new Event('input', { bubbles: true }));
+        commonInp.dispatchEvent(new Event('change', { bubbles: true }));
+        methods.push('file_input_multi');
+      } catch (_) {}
+    }
+    if (!methods.length) {
+      for (let i = 0; i < files.length; i++) {
+        methods.push(attachSingleFileToPage(editor, files[i]));
+        if (i < files.length - 1) await new Promise((r) => setTimeout(r, 420));
+      }
+    }
+
+    const names = files.map((f) => f.name).join(' + ');
+    showToast(`🎬 已填入 ${names} · 检查附件后直接回车开聊！`, 3800);
+    return { ok: true, count: files.length, methods, names: files.map((f) => f.name) };
+  }
+
   function showToast(text, durationMs = 3600) {
     const id = '__hajimi_bridge_toast';
     let el = document.getElementById(id);
@@ -449,6 +574,8 @@
   setInterval(() => {
     if (location.href !== prevHref) {
       prevHref = location.href;
+      lastSeenSig = '';
+      lastAutoSyncedSig = '';
       if (!isBlankChatUrl(detectPlatform())) {
         lastAutoInjectUrl = ''; // reset when entering an existing chat so next "New Chat" triggers cleanly!
       } else {
@@ -456,6 +583,68 @@
       }
     }
   }, 1000);
+
+  // ===========================================================================
+  // V1.3.1 INSTANT PER-TURN AUTO-SYNC (Saves every A/B turn ~2.5s after it settles!)
+  // ===========================================================================
+  let lastSeenSig = '';
+  let lastSigChangedAt = 0;
+  let lastAutoSyncedSig = '';
+  let autoPackInFlight = false;
+
+  function quickDomSignature() {
+    const platform = detectPlatform();
+    if (platform === 'web' || isBlankChatUrl(platform)) return '';
+    const turns = collectTurnNodes(platform);
+    if (!turns.length) return '';
+    const last = turns[turns.length - 1];
+    const lastTxt = extractCleanText(last.node);
+    const chatId = extractChatId(platform);
+    return `${platform}:${chatId}:${turns.length}:${last.role}:${lastTxt.length}:${lastTxt.slice(-40)}`;
+  }
+
+  async function runSilentAutoPack(force = false) {
+    if (autoPackInFlight) return;
+    const platform = detectPlatform();
+    if (platform === 'web' || isBlankChatUrl(platform)) return;
+    const sig = quickDomSignature();
+    if (!sig) return;
+    if (sig !== lastSeenSig) {
+      lastSeenSig = sig;
+      lastSigChangedAt = Date.now();
+      if (!force) return;
+    }
+    if (sig === lastAutoSyncedSig) return;
+    // Wait 2.5s after the last character stops streaming before writing
+    if (!force && Date.now() - lastSigChangedAt < 2500) return;
+
+    autoPackInFlight = true;
+    try {
+      const payload = await extractConversation(true);
+      if (!payload.messages || !payload.messages.length) return;
+      const resp = await chrome.runtime.sendMessage({ type: 'BG_AUTO_PACK', payload });
+      if (resp && resp.ok) {
+        lastAutoSyncedSig = sig;
+        if (resp.status === 'packed' && (resp.new_count > 0 || resp.edited_count > 0)) {
+          const deltaCnt = (resp.new_count || 0) + (resp.edited_count || 0);
+          showToast(`🐾 已落盘 +${deltaCnt} 句 → .md`, 1800);
+        }
+      }
+    } catch (_) {
+    } finally {
+      autoPackInFlight = false;
+    }
+  }
+
+  setInterval(() => {
+    runSilentAutoPack(false);
+  }, 1500);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) runSilentAutoPack(true);
+  });
+  window.addEventListener('beforeunload', () => {
+    runSilentAutoPack(true);
+  });
 
   // ===========================================================================
   // MESSAGE HANDLER FROM POPUP
@@ -492,6 +681,19 @@
       const ok = setOrPrependEditorText(ed, req.snippet || '', false);
       if (ok) showToast(`✨ 已把 ${req.count || 0} 条星盘记忆塞进输入框！`);
       sendResponse({ ok });
+      return;
+    }
+
+    if (req.type === 'ATTACH_MEDIA_ITEMS') {
+      attachMediaItemsToChat(req.items || [])
+        .then((res) => sendResponse(res))
+        .catch((err) => sendResponse({ ok: false, error: String(err.message || err) }));
+      return true;
+    }
+
+    if (req.type === 'SHOW_BRIDGE_TOAST') {
+      if (req.text) showToast(req.text, 3600);
+      sendResponse({ ok: true });
       return;
     }
   });

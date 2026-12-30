@@ -25,22 +25,22 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      width: 344px;
+      width: 440px;
       background: var(--bg);
       color: var(--text);
       font-family: var(--font-sans);
-      font-size: 13px;
-      line-height: 1.45;
+      font-size: 13.5px;
+      line-height: 1.48;
       -webkit-font-smoothing: antialiased;
     }
 
     .shell {
-      padding: 12px;
+      padding: 15px 16px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
-      background: radial-gradient(240px 120px at 85% -10%, rgba(244, 114, 182, 0.07), transparent 70%),
-                  radial-gradient(220px 120px at 15% -10%, rgba(251, 191, 36, 0.05), transparent 70%),
+      gap: 11px;
+      background: radial-gradient(300px 140px at 85% -10%, rgba(244, 114, 182, 0.08), transparent 70%),
+                  radial-gradient(280px 140px at 15% -10%, rgba(251, 191, 36, 0.06), transparent 70%),
                   var(--bg);
     }
 
@@ -185,11 +185,11 @@
       gap: 8px;
     }
     .btn {
-      height: 40px;
-      border-radius: 10px;
-      padding: 0 12px;
+      height: 44px;
+      border-radius: 11px;
+      padding: 0 14px;
       font-family: var(--font-sans);
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 650;
       letter-spacing: 0.2px;
       display: inline-flex;
@@ -484,6 +484,208 @@
       background: var(--surface-hover);
       border-color: rgba(255, 255, 255, 0.25);
     }
+
+    /* 3-Row Media Import Panel */
+    .media-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .media-row-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .media-btn {
+      height: 35px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s, border-color 0.14s, opacity 0.14s;
+    }
+    .media-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+    .media-btn:disabled { opacity: 0.44; cursor: not-allowed; }
+    .media-btn.is-active {
+      border-color: rgba(244, 114, 182, 0.5);
+      color: #FBCFE8;
+    }
+    .media-url-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 4px 4px 4px 11px;
+      height: 38px;
+      transition: border-color 0.15s;
+    }
+    .media-url-box:focus-within {
+      border-color: rgba(244, 114, 182, 0.55);
+    }
+    #media-url-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      outline: none;
+    }
+    #media-url-input::placeholder { color: var(--text-3); }
+    #btn-media-fetch {
+      height: 28px;
+      padding: 0 13px;
+      border-radius: 7px;
+      border: none;
+      background: #F4F5F7;
+      color: #0B0C10;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #btn-media-fetch:disabled { opacity: 0.5; cursor: not-allowed; }
+    .media-row-mid {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .media-check-all {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 11px;
+      height: 35px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .media-check-all input,
+    .media-chip input {
+      accent-color: #F472B6;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #btn-media-insert {
+      flex: 1;
+      height: 35px;
+      border-radius: 9px;
+      border: 1px solid rgba(244, 114, 182, 0.36);
+      background: rgba(244, 114, 182, 0.14);
+      color: #FCE7F3;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 650;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, opacity 0.14s;
+    }
+    #btn-media-insert:hover:not(:disabled) {
+      background: rgba(244, 114, 182, 0.24);
+      border-color: rgba(244, 114, 182, 0.56);
+    }
+    #btn-media-insert:disabled { opacity: 0.42; cursor: not-allowed; }
+    .media-row-items {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .media-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.24);
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.14s, background 0.14s, opacity 0.14s;
+      min-width: 0;
+    }
+    .media-chip:hover:not(.is-empty) {
+      border-color: var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .media-chip.is-empty {
+      opacity: 0.46;
+      cursor: default;
+    }
+    .media-chip-text {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .media-chip-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .media-chip-size {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+    }
+    .media-meta-line {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-2);
+      padding: 0 2px;
+    }
+    .media-meta-line.show { display: flex; }
+    .media-meta-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    #btn-media-clear {
+      border: none;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 10.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #btn-media-clear:hover { color: var(--text); }
   </style>
 </head>
 <body>
@@ -556,6 +758,45 @@
       <button id="btn-recall">捞星盘</button>
     </div>
 
+    <!-- 3-Row Media Import Panel (Link / Local MP4 -> Check -> Attach to Chat) -->
+    <div class="media-panel">
+      <div class="media-row-top">
+        <button type="button" id="btn-media-url-toggle" class="media-btn" title="填入当前网页视频链接（或在下方直接粘贴）">填入当前页链接</button>
+        <button type="button" id="btn-media-local" class="media-btn">导入视频.mp4</button>
+      </div>
+      <div id="media-url-box" class="media-url-box">
+        <input type="text" id="media-url-input" placeholder="粘贴 B 站 / YouTube / 抖音视频链接或分享口令..." />
+        <button type="button" id="btn-media-fetch">提取</button>
+      </div>
+      <div class="media-row-mid">
+        <label class="media-check-all" title="全选 / 全不选">
+          <input type="checkbox" id="media-check-all" disabled />
+          <span>全选</span>
+        </label>
+        <button type="button" id="btn-media-insert" disabled>确认填入聊天</button>
+      </div>
+      <div class="media-row-items">
+        <label class="media-chip is-empty" id="media-chip-video">
+          <span class="media-chip-text">
+            <span class="media-chip-name">视频.mp4</span>
+            <span class="media-chip-size" id="media-video-size">待导入</span>
+          </span>
+          <input type="checkbox" id="media-chk-video" disabled />
+        </label>
+        <label class="media-chip is-empty" id="media-chip-audio">
+          <span class="media-chip-text">
+            <span class="media-chip-name">音频.mp3</span>
+            <span class="media-chip-size" id="media-audio-size">待导入</span>
+          </span>
+          <input type="checkbox" id="media-chk-audio" disabled />
+        </label>
+      </div>
+      <div id="media-meta-line" class="media-meta-line">
+        <span class="media-meta-title" id="media-meta-title"></span>
+        <button type="button" id="btn-media-clear">清空</button>
+      </div>
+    </div>
+
     <!-- Result / Toast Box -->
     <div id="result-box"></div>
 
@@ -595,8 +836,15 @@
       <div class="toggle-list">
         <label class="toggle-row">
           <span class="toggle-text">
+            <span class="toggle-title">静默全自动存档（免点打包）</span>
+            <span class="toggle-sub">停顿 20 秒或切页自动把每句原话写入 .md 与星盘</span>
+          </span>
+          <span class="switch"><input type="checkbox" id="cfg-auto-sync" checked /><span class="slider"></span></span>
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-text">
             <span class="toggle-title">新窗自动挂热脑包 .md</span>
-            <span class="toggle-sub">空白对话自动附挂，绝不自动发送</span>
+            <span class="toggle-sub">空白对话自动附挂，含今日反重力逐句原文</span>
           </span>
           <span class="switch"><input type="checkbox" id="cfg-auto-inject" checked /><span class="slider"></span></span>
         </label>

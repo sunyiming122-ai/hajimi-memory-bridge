@@ -17,15 +17,34 @@ const settingsPanel = document.getElementById('settings-panel');
 
 const cfgDiary = document.getElementById('cfg-diary');
 const cfgModel = document.getElementById('cfg-model');
+const cfgAutoSync = document.getElementById('cfg-auto-sync');
 const cfgAutoInject = document.getElementById('cfg-auto-inject');
 const cfgMem0 = document.getElementById('cfg-mem0');
 const cfgDl = document.getElementById('cfg-dl');
 const btnSaveCfg = document.getElementById('btn-save-cfg');
 const segBtns = Array.from(document.querySelectorAll('#uid-seg .seg-btn'));
 
+const btnMediaUrlToggle = document.getElementById('btn-media-url-toggle');
+const btnMediaLocal = document.getElementById('btn-media-local');
+const mediaUrlBox = document.getElementById('media-url-box');
+const mediaUrlInput = document.getElementById('media-url-input');
+const btnMediaFetch = document.getElementById('btn-media-fetch');
+const mediaCheckAll = document.getElementById('media-check-all');
+const btnMediaInsert = document.getElementById('btn-media-insert');
+const mediaChipVideo = document.getElementById('media-chip-video');
+const mediaChipAudio = document.getElementById('media-chip-audio');
+const mediaChkVideo = document.getElementById('media-chk-video');
+const mediaChkAudio = document.getElementById('media-chk-audio');
+const mediaVideoSize = document.getElementById('media-video-size');
+const mediaAudioSize = document.getElementById('media-audio-size');
+const mediaMetaLine = document.getElementById('media-meta-line');
+const mediaMetaTitle = document.getElementById('media-meta-title');
+const btnMediaClear = document.getElementById('btn-media-clear');
+
 let bridgeOnline = false;
 let currentTab = null;
 let previewData = null;
+let currentMediaItem = null;
 let selectedUid = 'hajimi_master';
 let pathPresets = {
   c_diary: 'D:\\hajimi\\AI（爱）猫猫\\C端记忆汇流.md',
@@ -93,6 +112,7 @@ async function fetchHealthAndConfig() {
     cfgDiary.value = c.diary_path || '';
     cfgModel.value = c.llm_model || 'gpt-6-luna';
     setSelectedUid(c.mem0_user_id || 'hajimi_master');
+    if (cfgAutoSync) cfgAutoSync.checked = c.auto_sync_c_end !== false;
     cfgAutoInject.checked = c.auto_inject_blank_chat !== false;
     cfgMem0.checked = c.sync_mem0 !== false;
     cfgDl.checked = Boolean(c.browser_download_copy);
@@ -132,8 +152,9 @@ async function refreshPageStatus() {
       if (st.new_count === 0 && st.edited_count === 0) {
         metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已全部同步（0 新增）</span>`;
       } else {
+        const editTxt = st.edited_count > 0 ? `<span class="num-muted">·</span><span class="num-new">${st.edited_count} 修订</span>` : '';
         const imgTxt = st.new_image_count > 0 ? `<span class="num-muted">·</span><span>${st.new_image_count} 图</span>` : '';
-        metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已存 ${st.already_synced}</span><span class="num-muted">·</span><span class="num-new">+${st.new_count} 新增</span>${imgTxt}`;
+        metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已存 ${st.already_synced}</span><span class="num-muted">·</span><span class="num-new">+${st.new_count} 新增</span>${editTxt}${imgTxt}`;
       }
     } else {
       const imgTotal = previewData.messages.reduce((acc, m) => acc + (m.images ? m.images.length : 0), 0);
@@ -348,6 +369,7 @@ btnSaveCfg.addEventListener('click', async () => {
     diary_path: cfgDiary.value.trim(),
     llm_model: cfgModel.value.trim() || 'gpt-6-luna',
     mem0_user_id: selectedUid,
+    auto_sync_c_end: cfgAutoSync ? cfgAutoSync.checked : true,
     auto_inject_blank_chat: cfgAutoInject.checked,
     sync_mem0: cfgMem0.checked,
     browser_download_copy: cfgDl.checked,
@@ -368,7 +390,212 @@ btnSaveCfg.addEventListener('click', async () => {
   }
 });
 
+function formatDur(sec) {
+  if (!sec || !Number.isFinite(sec)) return '';
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function syncMediaChecks() {
+  const hasVid = Boolean(currentMediaItem && currentMediaItem.video);
+  const hasAud = Boolean(currentMediaItem && currentMediaItem.audio);
+  const avail = (hasVid ? 1 : 0) + (hasAud ? 1 : 0);
+  const checked = (hasVid && mediaChkVideo.checked ? 1 : 0) + (hasAud && mediaChkAudio.checked ? 1 : 0);
+  mediaCheckAll.disabled = avail === 0;
+  mediaCheckAll.checked = avail > 0 && checked === avail;
+  mediaCheckAll.indeterminate = checked > 0 && checked < avail;
+  btnMediaInsert.disabled = checked === 0;
+}
+
+function renderMediaItem(item, preserveChecks = false) {
+  currentMediaItem = item && (item.video || item.audio) ? item : null;
+  if (!currentMediaItem) {
+    mediaChipVideo.classList.add('is-empty');
+    mediaChipAudio.classList.add('is-empty');
+    mediaChkVideo.disabled = true;
+    mediaChkAudio.disabled = true;
+    mediaChkVideo.checked = false;
+    mediaChkAudio.checked = false;
+    mediaVideoSize.textContent = '待导入';
+    mediaAudioSize.textContent = '待导入';
+    mediaMetaLine.classList.remove('show');
+    syncMediaChecks();
+    return;
+  }
+
+  if (currentMediaItem.video) {
+    mediaChipVideo.classList.remove('is-empty');
+    mediaChkVideo.disabled = false;
+    if (!preserveChecks) mediaChkVideo.checked = true;
+    mediaVideoSize.textContent = `${currentMediaItem.video.size_mb} MB`;
+  } else {
+    mediaChipVideo.classList.add('is-empty');
+    mediaChkVideo.disabled = true;
+    mediaChkVideo.checked = false;
+    mediaVideoSize.textContent = '无视频';
+  }
+
+  if (currentMediaItem.audio) {
+    mediaChipAudio.classList.remove('is-empty');
+    mediaChkAudio.disabled = false;
+    if (!preserveChecks) mediaChkAudio.checked = true;
+    mediaAudioSize.textContent = `${currentMediaItem.audio.size_mb} MB`;
+  } else {
+    mediaChipAudio.classList.add('is-empty');
+    mediaChkAudio.disabled = true;
+    mediaChkAudio.checked = false;
+    mediaAudioSize.textContent = '无音轨';
+  }
+
+  const dur = formatDur(currentMediaItem.duration_sec);
+  mediaMetaTitle.textContent = `${currentMediaItem.title}${dur ? ` · ${dur}` : ''}`;
+  mediaMetaTitle.title = currentMediaItem.title;
+  mediaMetaLine.classList.add('show');
+  syncMediaChecks();
+}
+
+async function fetchLatestMedia() {
+  if (!bridgeOnline) {
+    renderMediaItem(null);
+    return;
+  }
+  try {
+    const r = await fetch(`${BRIDGE_URL}/api/media/latest`, { cache: 'no-store' });
+    const data = await r.json();
+    if (data && data.ok && data.item) renderMediaItem(data.item);
+    else renderMediaItem(null);
+  } catch (_) {
+    renderMediaItem(null);
+  }
+}
+
+btnMediaUrlToggle.addEventListener('click', () => {
+  const tabUrl = currentTab && currentTab.url ? currentTab.url : '';
+  const isAiChatPage = /gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|doubao\.com|deepseek\.com/i.test(tabUrl);
+  if (/^https?:\/\//i.test(tabUrl) && !isAiChatPage) {
+    mediaUrlInput.value = tabUrl;
+  } else if (isAiChatPage && !mediaUrlInput.value.trim()) {
+    showResult('当前在对话页，请直接在输入框粘贴 B 站 / YouTube / 抖音视频链接再点「提取」', 'warn');
+  }
+  mediaUrlInput.focus();
+  mediaUrlInput.select();
+});
+
+async function runMediaUrlImport() {
+  if (!bridgeOnline) {
+    showResult('请先启动本地记忆桥 <code>:8769</code> 再导入视频链接', 'warn');
+    return;
+  }
+  const url = mediaUrlInput.value.trim();
+  if (!url) {
+    showResult('请先粘贴 B 站 / YouTube / 抖音视频链接', 'warn');
+    return;
+  }
+  btnMediaFetch.disabled = true;
+  btnMediaFetch.textContent = '提取中';
+  btnMediaUrlToggle.disabled = true;
+  btnMediaLocal.disabled = true;
+  resultBox.style.display = 'none';
+  try {
+    const resp = await chrome.runtime.sendMessage({
+      type: 'BG_MEDIA_IMPORT_URL',
+      url,
+      tabId: currentTab && currentTab.id ? currentTab.id : null,
+    });
+    if (!resp || !resp.ok) throw new Error((resp && resp.error) || '视频下载提取失败');
+    renderMediaItem(resp.item);
+    mediaUrlInput.value = '';
+    const warnHtml = (resp.item.warnings && resp.item.warnings.length)
+      ? `<div class="res-line" style="color:#FBBF24">${escapeHtml(resp.item.warnings.join('；'))}</div>`
+      : '';
+    showResult(
+      `<div class="res-line"><b>视频与音频已备好</b> · <code>${escapeHtml(resp.item.title)}</code></div>` +
+      `<div class="res-line">勾选下方要发送的文件，点「确认填入聊天」即可！</div>` + warnHtml
+    );
+  } catch (e) {
+    showResult(escapeHtml(e.message || e), 'err');
+  } finally {
+    btnMediaFetch.disabled = false;
+    btnMediaFetch.textContent = '提取';
+    btnMediaUrlToggle.disabled = false;
+    btnMediaLocal.disabled = false;
+  }
+}
+
+btnMediaFetch.addEventListener('click', runMediaUrlImport);
+mediaUrlInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runMediaUrlImport();
+});
+
+btnMediaLocal.addEventListener('click', async () => {
+  if (!bridgeOnline) {
+    showResult('请先启动本地记忆桥 <code>:8769</code> 再导入本地视频', 'warn');
+    return;
+  }
+  btnMediaLocal.disabled = true;
+  btnMediaLocal.textContent = '选文件中...';
+  resultBox.style.display = 'none';
+  try {
+    const resp = await chrome.runtime.sendMessage({
+      type: 'BG_MEDIA_PICK_LOCAL',
+      tabId: currentTab && currentTab.id ? currentTab.id : null,
+    });
+    if (!resp || !resp.ok) throw new Error((resp && resp.error) || '导入本地视频失败');
+    if (resp.cancelled || !resp.item) return;
+    renderMediaItem(resp.item);
+    showResult(`<div class="res-line"><b>本地视频已导入并抽好音频.mp3</b> · 勾选后点「确认填入聊天」</div>`);
+  } catch (e) {
+    showResult(escapeHtml(e.message || e), 'err');
+  } finally {
+    btnMediaLocal.disabled = false;
+    btnMediaLocal.textContent = '导入视频.mp4';
+  }
+});
+
+mediaCheckAll.addEventListener('change', () => {
+  const checked = mediaCheckAll.checked;
+  if (!mediaChkVideo.disabled) mediaChkVideo.checked = checked;
+  if (!mediaChkAudio.disabled) mediaChkAudio.checked = checked;
+  syncMediaChecks();
+});
+mediaChkVideo.addEventListener('change', syncMediaChecks);
+mediaChkAudio.addEventListener('change', syncMediaChecks);
+
+btnMediaClear.addEventListener('click', async () => {
+  try {
+    await fetch(`${BRIDGE_URL}/api/media/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  } catch (_) {}
+  renderMediaItem(null);
+});
+
+btnMediaInsert.addEventListener('click', async () => {
+  if (!currentTab || !currentTab.id) return;
+  if (!currentMediaItem) return;
+  const items = [];
+  if (mediaChkVideo.checked && currentMediaItem.video) items.push(currentMediaItem.video);
+  if (mediaChkAudio.checked && currentMediaItem.audio) items.push(currentMediaItem.audio);
+  if (!items.length) return;
+
+  btnMediaInsert.disabled = true;
+  btnMediaInsert.textContent = '填入中...';
+  resultBox.style.display = 'none';
+  try {
+    const res = await sendToTab(currentTab.id, { type: 'ATTACH_MEDIA_ITEMS', items });
+    if (!res || !res.ok) throw new Error((res && res.error) || '填入附件失败');
+    showResult(
+      `<div class="res-line"><b>已填入 ${res.count} 个附件</b> · ${escapeHtml((res.names || []).join(' + '))}</div>` +
+      `<div class="res-line" style="color:#E5E7EB">在聊天框确认附件挂好后打字回车即可，不会自动发送。</div>`
+    );
+  } catch (e) {
+    showResult(escapeHtml(e.message || e), 'err');
+  } finally {
+    btnMediaInsert.textContent = '确认填入聊天';
+    syncMediaChecks();
+  }
+});
+
 (async () => {
   await fetchHealthAndConfig();
-  await refreshPageStatus();
+  await Promise.all([refreshPageStatus(), fetchLatestMedia()]);
 })();

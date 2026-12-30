@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "哈基米记忆桥 · 打包 & 自动注入",
-  "version": "1.2.1",
-  "description": "傻瓜式一键打包 C 端对话与原图为 .md（GPT-6-Luna 摘要写入日记总汇+星盘 Mem0），并支持一键/新窗自动挂最新热脑包 .md 附件与按需捞星盘。",
+  "version": "1.4.1",
+  "description": "静默全自动双向逐句记忆桥（C端 ↔ 反重力 T3 Code）+ 视频链接/本地MP4一键抽音并勾选填入聊天附件。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
