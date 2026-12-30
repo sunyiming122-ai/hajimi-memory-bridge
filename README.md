@@ -4,6 +4,8 @@
 > 一句话：**给网页版 AI（Gemini / ChatGPT / Claude / 豆包 / DeepSeek）外接一块属于你自己的本地“共享大脑”**，并打通网页端与本地编程 Agent（如 Antigravity / T3 Code）的双向逐句记忆和多媒体附件。
 > 支持 **Chrome 与 Microsoft Edge 双浏览器原生通用**（同一套插件，无需改代码），所有聊天记录、图片、音视频、日记、密钥 100% 留在你自己的电脑里。
 
+![哈基米记忆桥 v1.4.1 横向节点连线图](./assets/architecture_v1.4.1.png)
+
 ---
 
 ## 核心能力（一眼看懂）
