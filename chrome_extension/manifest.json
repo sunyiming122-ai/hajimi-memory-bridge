@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "哈基米记忆桥 · 打包 & 自动注入",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "description": "静默全自动双向逐句记忆桥（C端 ↔ 反重力 T3 Code）+ 视频链接/本地MP4一键抽音并勾选填入聊天附件。",
   "icons": {
     "16": "icons/icon16.png",

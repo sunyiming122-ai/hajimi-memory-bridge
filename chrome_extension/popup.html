@@ -564,6 +564,15 @@
       white-space: nowrap;
     }
     #btn-media-fetch:disabled { opacity: 0.5; cursor: not-allowed; }
+    #btn-media-fetch.is-cancel {
+      background: rgba(248, 113, 113, 0.18);
+      color: #FCA5A5;
+      border: 1px solid rgba(248, 113, 113, 0.48);
+    }
+    #btn-media-fetch.is-cancel:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.28);
+      border-color: rgba(248, 113, 113, 0.72);
+    }
     .media-row-mid {
       display: flex;
       align-items: center;
@@ -624,8 +633,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 9px 11px;
+      gap: 6px;
+      padding: 8px 10px;
       border-radius: 9px;
       border: 1px solid var(--border);
       background: rgba(0, 0, 0, 0.24);
@@ -645,8 +654,9 @@
     .media-chip-text {
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 2px;
       min-width: 0;
+      flex: 1;
     }
     .media-chip-name {
       font-size: 12.5px;
@@ -656,10 +666,122 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .media-chip-sub {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
     .media-chip-size {
       font-family: var(--font-mono);
       font-size: 10.5px;
       color: var(--text-3);
+      white-space: nowrap;
+    }
+    .media-loc-btn {
+      width: 20px;
+      height: 18px;
+      padding: 0;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .media-loc-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.22);
+      color: var(--text);
+    }
+    .media-loc-btn:disabled {
+      opacity: 0.28;
+      cursor: default;
+    }
+    .media-chip-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .media-play-btn {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.1s;
+    }
+    .media-play-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: rgba(244, 114, 182, 0.55);
+      color: #FCE7F3;
+    }
+    .media-play-btn:active:not(:disabled) { transform: scale(0.93); }
+    .media-play-btn:disabled {
+      opacity: 0.28;
+      cursor: default;
+    }
+    .media-play-btn.is-playing {
+      background: rgba(244, 114, 182, 0.22);
+      border-color: rgba(244, 114, 182, 0.65);
+      color: #FBCFE8;
+      box-shadow: 0 0 8px rgba(244, 114, 182, 0.25);
+    }
+    .media-audio-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(244, 114, 182, 0.22);
+    }
+    .media-audio-bar.show { display: flex; }
+    .media-audio-time {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #media-audio-seek {
+      flex: 1;
+      min-width: 0;
+      height: 4px;
+      accent-color: #F472B6;
+      cursor: pointer;
+    }
+    #btn-audio-stop {
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 13px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #btn-audio-stop:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
     }
     .media-meta-line {
       display: none;
@@ -776,20 +898,52 @@
         <button type="button" id="btn-media-insert" disabled>确认填入聊天</button>
       </div>
       <div class="media-row-items">
-        <label class="media-chip is-empty" id="media-chip-video">
-          <span class="media-chip-text">
+        <div class="media-chip is-empty" id="media-chip-video" role="group">
+          <div class="media-chip-text">
             <span class="media-chip-name">视频.mp4</span>
-            <span class="media-chip-size" id="media-video-size">待导入</span>
-          </span>
-          <input type="checkbox" id="media-chk-video" disabled />
-        </label>
-        <label class="media-chip is-empty" id="media-chip-audio">
-          <span class="media-chip-text">
+            <span class="media-chip-sub">
+              <span class="media-chip-size" id="media-video-size">待导入</span>
+              <button type="button" class="media-loc-btn" id="btn-reveal-video" title="打开文件所在位置" disabled>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                </svg>
+              </button>
+            </span>
+          </div>
+          <div class="media-chip-actions">
+            <input type="checkbox" id="media-chk-video" disabled />
+          </div>
+        </div>
+        <div class="media-chip is-empty" id="media-chip-audio" role="group">
+          <div class="media-chip-text">
             <span class="media-chip-name">音频.mp3</span>
-            <span class="media-chip-size" id="media-audio-size">待导入</span>
-          </span>
-          <input type="checkbox" id="media-chk-audio" disabled />
-        </label>
+            <span class="media-chip-sub">
+              <span class="media-chip-size" id="media-audio-size">待导入</span>
+              <button type="button" class="media-loc-btn" id="btn-reveal-audio" title="打开文件所在位置" disabled>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                </svg>
+              </button>
+            </span>
+          </div>
+          <div class="media-chip-actions">
+            <button type="button" class="media-play-btn" id="btn-play-audio" title="播放 / 暂停音频" disabled>
+              <svg id="icon-audio-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6,4 20,12 6,20"/>
+              </svg>
+              <svg id="icon-audio-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+                <rect x="5" y="4" width="5" height="16" rx="1"/>
+                <rect x="14" y="4" width="5" height="16" rx="1"/>
+              </svg>
+            </button>
+            <input type="checkbox" id="media-chk-audio" disabled />
+          </div>
+        </div>
+      </div>
+      <div id="media-audio-bar" class="media-audio-bar">
+        <span class="media-audio-time" id="media-audio-time">0:00 / 0:00</span>
+        <input type="range" id="media-audio-seek" min="0" max="100" value="0" step="0.1" />
+        <button type="button" id="btn-audio-stop" title="停止试听">×</button>
       </div>
       <div id="media-meta-line" class="media-meta-line">
         <span class="media-meta-title" id="media-meta-title"></span>

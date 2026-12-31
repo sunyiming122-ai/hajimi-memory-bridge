@@ -2,6 +2,49 @@
 // Proxies localhost:8769 bridge requests for HTTPS content scripts (avoids Mixed-Content/PNA blocks!)
 
 const BRIDGE_URL = 'http://127.0.0.1:8769';
+let watchedMediaTaskId = null;
+
+async function watchMediaTaskForToast(taskId, targetTabId) {
+  if (!taskId || !targetTabId || watchedMediaTaskId === taskId) return;
+  watchedMediaTaskId = taskId;
+  try {
+    for (let i = 0; i < 180; i++) {
+      await new Promise((r) => setTimeout(r, 1200));
+      if (watchedMediaTaskId !== taskId) return;
+      let data = null;
+      try {
+        const res = await fetch(`${BRIDGE_URL}/api/media/task`, { cache: 'no-store' });
+        data = await res.json();
+      } catch (_) {
+        continue;
+      }
+      const task = data && data.task;
+      if (!task || task.task_id !== taskId) return;
+      if (task.status === 'running') continue;
+      if (task.status === 'done' && task.item) {
+        const parts = [];
+        if (task.item.video) parts.push(`视频.mp4 (${task.item.video.size_mb} MB)`);
+        if (task.item.audio) parts.push(`音频.mp3 (${task.item.audio.size_mb} MB)`);
+        try {
+          chrome.tabs.sendMessage(targetTabId, {
+            type: 'SHOW_BRIDGE_TOAST',
+            text: `🎬 已备好 ${parts.join(' + ')} · 点开记忆桥勾选填入！`,
+          });
+        } catch (_) {}
+      } else if (task.status === 'error' && task.error) {
+        try {
+          chrome.tabs.sendMessage(targetTabId, {
+            type: 'SHOW_BRIDGE_TOAST',
+            text: `⚠️ ${task.error}`,
+          });
+        } catch (_) {}
+      }
+      return;
+    }
+  } finally {
+    if (watchedMediaTaskId === taskId) watchedMediaTaskId = null;
+  }
+}
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || !msg.type) return;
@@ -63,6 +106,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           body: JSON.stringify(payload),
         });
         const data = await pRes.json();
+        sendResponse(data);
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e.message || e) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'BG_MEDIA_START_URL') {
+    const targetTabId = msg.tabId || null;
+    (async () => {
+      try {
+        const r = await fetch(`${BRIDGE_URL}/api/media/import_url_async`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: msg.url || '' }),
+        });
+        const data = await r.json();
+        if (data && data.ok && data.task && data.task.task_id && targetTabId) {
+          watchMediaTaskForToast(data.task.task_id, targetTabId);
+        }
         sendResponse(data);
       } catch (e) {
         sendResponse({ ok: false, error: String(e.message || e) });

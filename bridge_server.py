@@ -10,6 +10,7 @@ import socketserver
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,10 +24,33 @@ STATE_PATH = os.path.join(ROOT, "sync_state.json")
 PENDING_MEM0_PATH = os.path.join(ROOT, "pending_mem0.json")
 
 DEFAULT_PORT = 8769
-BRIDGE_VERSION = "1.4.0"
+BRIDGE_VERSION = "1.4.3"
 AGY_SYNC_LOCK = threading.Lock()
 MEDIA_LOCK = threading.Lock()
+MEDIA_TASK_LOCK = threading.Lock()
+MEDIA_ACTIVE_TASK = None
 NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
+CN_DIRECT_VIDEO_HOSTS = (
+    "bilibili.com",
+    "b23.tv",
+    "bilivideo.com",
+    "acfun.cn",
+    "douyin.com",
+    "iesdouyin.com",
+    "ixigua.com",
+    "toutiao.com",
+    "weibo.com",
+    "weibo.cn",
+    "xiaohongshu.com",
+    "xhslink.com",
+    "kuaishou.com",
+    "qq.com",
+    "youku.com",
+    "iqiyi.com",
+    "mgtv.com",
+    "163.com",
+)
 
 
 def _build_default_config():
@@ -194,7 +218,8 @@ def sanitize_filename(name, max_len=36):
     s = re.sub(r"_+", "_", s).strip("_. ")
     if not s:
         s = "chat"
-    return s[:max_len]
+    out = s[:max_len].rstrip(" .")
+    return out or "chat"
 
 
 def normalize_text(text):
@@ -1236,6 +1261,7 @@ def _public_media_item(item):
             "mime": vid.get("mime") or "video/mp4",
             "size_bytes": vid["size_bytes"],
             "size_mb": round(vid["size_bytes"] / (1024 * 1024), 2),
+            "path": os.path.normpath(vid["path"]),
             "url": f"/api/media/file/{item['id']}/video",
         }
     aud = item.get("audio")
@@ -1246,6 +1272,7 @@ def _public_media_item(item):
             "mime": aud.get("mime") or "audio/mpeg",
             "size_bytes": aud["size_bytes"],
             "size_mb": round(aud["size_bytes"] / (1024 * 1024), 2),
+            "path": os.path.normpath(aud["path"]),
             "url": f"/api/media/file/{item['id']}/audio",
         }
     if not out["video"] and not out["audio"]:
@@ -1273,8 +1300,96 @@ def _probe_duration_sec(path):
         return None
 
 
-def _extract_audio_mp3(ffmpeg_bin, video_path, audio_out_path):
-    r = subprocess.run(
+def _is_cn_direct_video_host(netloc):
+    host = (netloc or "").split(":", 1)[0].lower().strip(".")
+    if not host:
+        return False
+    return any(host == d or host.endswith("." + d) for d in CN_DIRECT_VIDEO_HOSTS)
+
+
+def _kill_process_tree(proc):
+    if proc is None:
+        return
+    try:
+        if proc.poll() is not None:
+            return
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=5,
+                creationflags=NO_WINDOW_FLAGS,
+            )
+        else:
+            proc.terminate()
+            try:
+                proc.wait(timeout=1.5)
+            except Exception:
+                proc.kill()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _run_managed_subprocess(cmd, timeout=180, env=None, proc_setter=None, cancel_check=None):
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        creationflags=NO_WINDOW_FLAGS,
+    )
+    if proc_setter:
+        proc_setter(proc)
+
+    out_chunks = []
+    err_chunks = []
+
+    def _drain(stream, bucket):
+        try:
+            data = stream.read()
+            if data:
+                bucket.append(data)
+        except Exception:
+            pass
+
+    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
+    t_out.start()
+    t_err.start()
+
+    deadline = time.monotonic() + float(timeout)
+    status = "ok"
+    try:
+        while True:
+            if cancel_check and cancel_check():
+                status = "cancelled"
+                _kill_process_tree(proc)
+                break
+            if proc.poll() is not None:
+                break
+            if time.monotonic() >= deadline:
+                status = "timeout"
+                _kill_process_tree(proc)
+                break
+            time.sleep(0.15)
+    finally:
+        if proc_setter:
+            proc_setter(None)
+
+    t_out.join(timeout=2.0)
+    t_err.join(timeout=2.0)
+    rc = proc.returncode if proc.returncode is not None else -1
+    return status, rc, "".join(out_chunks), "".join(err_chunks)
+
+
+def _extract_audio_mp3(ffmpeg_bin, video_path, audio_out_path, proc_setter=None, cancel_check=None):
+    st, rc, stdout, stderr = _run_managed_subprocess(
         [
             ffmpeg_bin,
             "-y",
@@ -1292,16 +1407,17 @@ def _extract_audio_mp3(ffmpeg_bin, video_path, audio_out_path):
             "128k",
             audio_out_path,
         ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=180,
-        creationflags=NO_WINDOW_FLAGS,
+        proc_setter=proc_setter,
+        cancel_check=cancel_check,
     )
-    if r.returncode == 0 and os.path.exists(audio_out_path) and os.path.getsize(audio_out_path) > 256:
+    if st == "cancelled":
+        return False, "已取消"
+    if st == "timeout":
+        return False, "音频抽取超时"
+    if rc == 0 and os.path.exists(audio_out_path) and os.path.getsize(audio_out_path) > 256:
         return True, ""
-    return False, (r.stderr or r.stdout or "音频提取失败").strip()[:240]
+    return False, (stderr or stdout or "音频提取失败").strip()[:240]
 
 
 def _extract_first_url(raw_text):
@@ -1313,13 +1429,14 @@ def _extract_first_url(raw_text):
 
 
 def _register_media_job(cfg, job_id, job_dir, title, source_type, source_url, video_path, audio_path, warnings):
-    display_base = sanitize_filename(title or "media", 36)
+    display_base = sanitize_filename(title or "media", 60)
     vid_entry = None
     if video_path and os.path.exists(video_path):
+        vid_ext = os.path.splitext(video_path)[1].lower() or ".mp4"
         vid_entry = {
             "path": video_path,
-            "filename": f"{display_base}.mp4",
-            "mime": "video/mp4",
+            "filename": f"{display_base}{vid_ext}",
+            "mime": "video/mp4" if vid_ext == ".mp4" else "application/octet-stream",
             "size_bytes": os.path.getsize(video_path),
         }
         if vid_entry["size_bytes"] > 95 * 1024 * 1024:
@@ -1353,7 +1470,78 @@ def _register_media_job(cfg, job_id, job_dir, title, source_type, source_url, vi
     return _public_media_item(item)
 
 
-def import_media_from_url(cfg, raw_input):
+def _build_ytdlp_cmd(yt_dlp, out_tmpl, url, direct=False):
+    cmd = [
+        yt_dlp,
+        "--no-playlist",
+        "--no-warnings",
+        "--socket-timeout",
+        "15",
+        "--retries",
+        "3",
+        "--fragment-retries",
+        "3",
+        "--retry-sleep",
+        "1",
+        "--max-filesize",
+        "250M",
+        "-f",
+        "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best[ext=mp4]/best",
+        "--merge-output-format",
+        "mp4",
+        "--write-info-json",
+        "-o",
+        out_tmpl,
+    ]
+    if direct:
+        cmd.extend(["--proxy", ""])
+    cmd.append(url)
+    return cmd
+
+
+def _build_direct_env():
+    env = os.environ.copy()
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        env.pop(k, None)
+    env["NO_PROXY"] = "*"
+    env["no_proxy"] = "*"
+    return env
+
+
+def _looks_like_transport_error(msg):
+    low = (msg or "").lower()
+    keywords = (
+        "ssl",
+        "eof",
+        "timed out",
+        "timeout",
+        "proxy",
+        "connection",
+        "reset",
+        "unable to download",
+        "remote end closed",
+        "network",
+        "chunkedencoding",
+        "incomplete read",
+    )
+    return any(k in low for k in keywords)
+
+
+def _clear_dir_files(d):
+    if not os.path.isdir(d):
+        return
+    for fn in os.listdir(d):
+        p = os.path.join(d, fn)
+        try:
+            if os.path.isdir(p):
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                os.remove(p)
+        except Exception:
+            pass
+
+
+def import_media_from_url(cfg, raw_input, on_stage=None, proc_setter=None, cancel_check=None):
     url = _extract_first_url(raw_input)
     if not url:
         return {"ok": False, "error": "没识别出有效的 http/https 视频链接"}, 400
@@ -1368,48 +1556,69 @@ def import_media_from_url(cfg, raw_input):
     if not ffmpeg:
         return {"ok": False, "error": "本机未找到 ffmpeg 命令"}, 500
 
+    def _set_stage(text):
+        if on_stage:
+            try:
+                on_stage(text)
+            except Exception:
+                pass
+
     job_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:6]
     job_dir = os.path.join(_get_media_import_dir(cfg), job_id)
     os.makedirs(job_dir, exist_ok=True)
     out_tmpl = os.path.join(job_dir, "video.%(ext)s")
 
-    cmd = [
-        yt_dlp,
-        "--no-playlist",
-        "--no-warnings",
-        "--max-filesize",
-        "250M",
-        "-f",
-        "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best[ext=mp4]/best",
-        "--merge-output-format",
-        "mp4",
-        "--write-info-json",
-        "-o",
-        out_tmpl,
-        url,
-    ]
-    try:
-        r = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=180,
-            creationflags=NO_WINDOW_FLAGS,
-        )
-    except subprocess.TimeoutExpired:
-        shutil.rmtree(job_dir, ignore_errors=True)
-        return {"ok": False, "error": "视频下载超时（超过 180 秒），请换短一点的视频或先下到本地再导入"}, 504
+    prefer_direct = _is_cn_direct_video_host(parsed.netloc)
+    attempts = [prefer_direct, not prefer_direct]
+    last_st = "ok"
+    last_rc = 1
+    last_out = ""
+    last_err = ""
+    candidates = []
 
-    # Locate downloaded video file
-    candidates = [
-        os.path.join(job_dir, fn)
-        for fn in os.listdir(job_dir)
-        if fn.startswith("video.") and not fn.endswith((".json", ".part", ".ytdl", ".temp"))
-    ]
-    if r.returncode != 0 or not candidates:
-        err_tail = (r.stderr or r.stdout or "下载失败").strip().splitlines()
+    for idx, use_direct in enumerate(attempts):
+        if cancel_check and cancel_check():
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return {"ok": False, "cancelled": True, "error": "已取消提取"}, 499
+        if idx == 0:
+            _set_stage("正在直连下载视频..." if use_direct else "正在下载视频...")
+        else:
+            _clear_dir_files(job_dir)
+            _set_stage("代理异常，切直连重试中..." if use_direct else "直连受阻，切系统代理重试中...")
+
+        cmd = _build_ytdlp_cmd(yt_dlp, out_tmpl, url, direct=use_direct)
+        run_env = _build_direct_env() if use_direct else None
+        st, rc, out, err = _run_managed_subprocess(
+            cmd,
+            timeout=150,
+            env=run_env,
+            proc_setter=proc_setter,
+            cancel_check=cancel_check,
+        )
+        last_st, last_rc, last_out, last_err = st, rc, out, err
+        if st == "cancelled":
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return {"ok": False, "cancelled": True, "error": "已取消提取"}, 499
+
+        candidates = [
+            os.path.join(job_dir, fn)
+            for fn in os.listdir(job_dir)
+            if fn.startswith("video.") and not fn.endswith((".json", ".part", ".ytdl", ".temp"))
+        ]
+        if st == "ok" and rc == 0 and candidates:
+            break
+
+        err_blob = (err or out or "").strip()
+        if idx == 0 and (st == "timeout" or _looks_like_transport_error(err_blob)):
+            continue
+        break
+
+    if last_st == "timeout" and not candidates:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return {"ok": False, "error": "视频下载超时，请换短一点的视频或先下到本地再导入"}, 504
+
+    if last_rc != 0 or not candidates:
+        err_tail = (last_err or last_out or "下载失败").strip().splitlines()
         msg = " | ".join(err_tail[-3:])[:260]
         shutil.rmtree(job_dir, ignore_errors=True)
         low = msg.lower()
@@ -1418,22 +1627,6 @@ def import_media_from_url(cfg, raw_input):
         return {"ok": False, "error": f"下载失败：{msg}"}, 422
 
     src_video = sorted(candidates, key=lambda p: os.path.getsize(p), reverse=True)[0]
-    video_path = os.path.join(job_dir, "video.mp4")
-    warnings = []
-    if os.path.abspath(src_video) != os.path.abspath(video_path):
-        conv = subprocess.run(
-            [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", src_video, "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart", video_path],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=180,
-            creationflags=NO_WINDOW_FLAGS,
-        )
-        if conv.returncode != 0 or not os.path.exists(video_path):
-            video_path = src_video
-            warnings.append("未能转封装为 mp4，保留原视频格式")
-
     title = ""
     info_path = os.path.join(job_dir, "video.info.json")
     if os.path.exists(info_path):
@@ -1443,17 +1636,198 @@ def import_media_from_url(cfg, raw_input):
             title = (info.get("title") or "").strip()
         except Exception:
             pass
+        try:
+            os.remove(info_path)
+        except Exception:
+            pass
     if not title:
         title = parsed.netloc + "_video"
 
-    audio_path = os.path.join(job_dir, "audio.mp3")
-    ok_aud, err_aud = _extract_audio_mp3(ffmpeg, video_path, audio_path)
+    safe_base = sanitize_filename(title, 60)
+    src_ext = os.path.splitext(src_video)[1].lower()
+    video_path = os.path.join(job_dir, f"{safe_base}.mp4")
+    warnings = []
+    if src_ext == ".mp4":
+        if os.path.abspath(src_video) != os.path.abspath(video_path):
+            os.replace(src_video, video_path)
+    else:
+        _set_stage("正在转封装为 mp4...")
+        st_c, rc_c, _, _ = _run_managed_subprocess(
+            [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", src_video, "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-movflags", "+faststart", video_path],
+            timeout=180,
+            proc_setter=proc_setter,
+            cancel_check=cancel_check,
+        )
+        if st_c == "cancelled":
+            shutil.rmtree(job_dir, ignore_errors=True)
+            return {"ok": False, "cancelled": True, "error": "已取消提取"}, 499
+        if st_c == "ok" and rc_c == 0 and os.path.exists(video_path):
+            try:
+                os.remove(src_video)
+            except Exception:
+                pass
+        else:
+            fallback_path = os.path.join(job_dir, f"{safe_base}{src_ext or '.mp4'}")
+            if os.path.abspath(src_video) != os.path.abspath(fallback_path):
+                os.replace(src_video, fallback_path)
+            video_path = fallback_path
+            warnings.append("未能转封装为 mp4，保留原视频格式")
+
+    _set_stage("正在抽取音频.mp3...")
+    audio_path = os.path.join(job_dir, f"{safe_base}.mp3")
+    ok_aud, err_aud = _extract_audio_mp3(
+        ffmpeg, video_path, audio_path, proc_setter=proc_setter, cancel_check=cancel_check
+    )
+    if cancel_check and cancel_check():
+        shutil.rmtree(job_dir, ignore_errors=True)
+        return {"ok": False, "cancelled": True, "error": "已取消提取"}, 499
     if not ok_aud:
         audio_path = ""
         warnings.append(f"该视频可能无音轨或抽音失败：{err_aud}")
 
     pub = _register_media_job(cfg, job_id, job_dir, title, "url", url, video_path, audio_path, warnings)
     return {"ok": True, "item": pub}, 200
+
+
+def _serialize_media_task(task):
+    if not task:
+        return {"status": "idle"}
+    now_m = time.monotonic()
+    end_m = task.get("finished_mono") or now_m
+    elapsed = max(0.0, round(end_m - float(task.get("started_mono") or now_m), 1))
+    return {
+        "task_id": task.get("task_id"),
+        "status": task.get("status") or "idle",
+        "stage": task.get("stage") or "",
+        "url": task.get("url") or "",
+        "elapsed_sec": elapsed,
+        "started_at": task.get("started_at") or "",
+        "finished_at": task.get("finished_at") or "",
+        "item": task.get("item"),
+        "error": task.get("error") or "",
+    }
+
+
+def get_media_task_snapshot():
+    with MEDIA_TASK_LOCK:
+        return {"ok": True, "task": _serialize_media_task(MEDIA_ACTIVE_TASK)}
+
+
+def cancel_media_url_task():
+    proc_to_kill = None
+    with MEDIA_TASK_LOCK:
+        task = MEDIA_ACTIVE_TASK
+        if not task or task.get("status") != "running":
+            return {"ok": True, "cancelled": False, "task": _serialize_media_task(task)}, 200
+        task["cancel_requested"] = True
+        task["stage"] = "正在取消..."
+        proc_to_kill = task.get("proc")
+    if proc_to_kill is not None:
+        _kill_process_tree(proc_to_kill)
+    with MEDIA_TASK_LOCK:
+        task = MEDIA_ACTIVE_TASK
+        if task and task.get("cancel_requested") and task.get("status") == "running":
+            task["status"] = "cancelled"
+            task["stage"] = "已取消提取"
+            task["error"] = "已取消提取"
+            task["finished_mono"] = time.monotonic()
+            task["finished_at"] = datetime.datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+        return {"ok": True, "cancelled": True, "task": _serialize_media_task(task)}, 200
+
+
+def start_media_url_task(cfg, raw_input):
+    global MEDIA_ACTIVE_TASK
+    url = _extract_first_url(raw_input)
+    if not url:
+        return {"ok": False, "error": "没识别出有效的 http/https 视频链接"}, 400
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return {"ok": False, "error": "仅支持 http/https 视频链接"}, 400
+    if not shutil.which("yt-dlp"):
+        return {"ok": False, "error": "本机未找到 yt-dlp 命令"}, 500
+    if not shutil.which("ffmpeg"):
+        return {"ok": False, "error": "本机未找到 ffmpeg 命令"}, 500
+
+    with MEDIA_TASK_LOCK:
+        if MEDIA_ACTIVE_TASK and MEDIA_ACTIVE_TASK.get("status") == "running":
+            return {
+                "ok": True,
+                "already_running": True,
+                "task": _serialize_media_task(MEDIA_ACTIVE_TASK),
+            }, 202
+        task_id = "mt_" + datetime.datetime.now().strftime("%H%M%S_") + uuid.uuid4().hex[:6]
+        task = {
+            "task_id": task_id,
+            "status": "running",
+            "stage": "准备连接视频地址...",
+            "url": url,
+            "started_mono": time.monotonic(),
+            "finished_mono": None,
+            "started_at": datetime.datetime.now().strftime("%Y/%m/%d %H:%M:%S"),
+            "finished_at": "",
+            "item": None,
+            "error": "",
+            "proc": None,
+            "cancel_requested": False,
+        }
+        MEDIA_ACTIVE_TASK = task
+        snap = _serialize_media_task(task)
+
+    def _worker():
+        def _on_stage(msg):
+            with MEDIA_TASK_LOCK:
+                if MEDIA_ACTIVE_TASK is task and task.get("status") == "running":
+                    task["stage"] = msg
+
+        def _set_proc(p):
+            with MEDIA_TASK_LOCK:
+                task["proc"] = p
+
+        def _is_cancelled():
+            with MEDIA_TASK_LOCK:
+                return bool(task.get("cancel_requested"))
+
+        try:
+            res, _code = import_media_from_url(
+                cfg,
+                url,
+                on_stage=_on_stage,
+                proc_setter=_set_proc,
+                cancel_check=_is_cancelled,
+            )
+            with MEDIA_TASK_LOCK:
+                task["proc"] = None
+                task["finished_mono"] = time.monotonic()
+                task["finished_at"] = datetime.datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+                if task.get("cancel_requested") or res.get("cancelled"):
+                    task["status"] = "cancelled"
+                    task["stage"] = "已取消提取"
+                    task["error"] = "已取消提取"
+                elif res.get("ok"):
+                    task["status"] = "done"
+                    task["stage"] = "提取完成"
+                    task["item"] = res.get("item")
+                    task["error"] = ""
+                else:
+                    task["status"] = "error"
+                    task["stage"] = "提取失败"
+                    task["error"] = res.get("error") or "视频下载提取失败"
+        except Exception as e:
+            with MEDIA_TASK_LOCK:
+                task["proc"] = None
+                task["finished_mono"] = time.monotonic()
+                task["finished_at"] = datetime.datetime.now().strftime("%Y/%m/%d %H:%M:%S")
+                if task.get("cancel_requested"):
+                    task["status"] = "cancelled"
+                    task["stage"] = "已取消提取"
+                    task["error"] = "已取消提取"
+                else:
+                    task["status"] = "error"
+                    task["stage"] = "提取失败"
+                    task["error"] = f"下载异常：{e}"
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return {"ok": True, "already_running": False, "task": snap}, 202
 
 
 def pick_and_import_local_media(cfg):
@@ -1513,10 +1887,11 @@ def pick_and_import_local_media(cfg):
     job_dir = os.path.join(_get_media_import_dir(cfg), job_id)
     os.makedirs(job_dir, exist_ok=True)
     base_name = os.path.splitext(os.path.basename(picked))[0]
+    safe_base = sanitize_filename(base_name, 60)
     ext = os.path.splitext(picked)[1].lower()
     warnings = []
 
-    video_path = os.path.join(job_dir, "video.mp4")
+    video_path = os.path.join(job_dir, f"{safe_base}.mp4")
     if ext == ".mp4":
         shutil.copy2(picked, video_path)
     else:
@@ -1530,10 +1905,11 @@ def pick_and_import_local_media(cfg):
             creationflags=NO_WINDOW_FLAGS,
         )
         if conv.returncode != 0 or not os.path.exists(video_path):
+            video_path = os.path.join(job_dir, f"{safe_base}{ext or '.mp4'}")
             shutil.copy2(picked, video_path)
             warnings.append(f"原格式 {ext} 未转码成功，已直接拷入")
 
-    audio_path = os.path.join(job_dir, "audio.mp3")
+    audio_path = os.path.join(job_dir, f"{safe_base}.mp3")
     ok_aud, err_aud = _extract_audio_mp3(ffmpeg, video_path, audio_path)
     if not ok_aud:
         audio_path = ""
@@ -1541,6 +1917,32 @@ def pick_and_import_local_media(cfg):
 
     pub = _register_media_job(cfg, job_id, job_dir, base_name, "local", picked, video_path, audio_path, warnings)
     return {"ok": True, "cancelled": False, "item": pub}, 200
+
+
+def reveal_media_in_explorer(cfg, job_id, kind):
+    if kind not in ("video", "audio"):
+        return {"ok": False, "error": "invalid_kind"}, 400
+    base_real = os.path.realpath(_get_media_import_dir(cfg))
+    with MEDIA_LOCK:
+        idx_data = _load_media_index(cfg)
+        target_id = (job_id or "").strip() or idx_data.get("latest_id")
+        found = next((it for it in reversed(idx_data.get("items") or []) if it.get("id") == target_id), None)
+    entry = (found or {}).get(kind)
+    fpath = (entry or {}).get("path") or ""
+    if not fpath or not os.path.isfile(fpath) or not os.path.realpath(fpath).startswith(base_real + os.sep):
+        return {"ok": False, "error": "找不到本地缓存文件（可能已被清理）"}, 404
+    norm = os.path.normpath(fpath)
+    try:
+        if os.name == "nt":
+            # Pass raw command line directly to CreateProcessW so /select,"<path>" preserves Unicode & spaces
+            subprocess.Popen(f'explorer.exe /select,"{norm}"')
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", norm])
+        else:
+            subprocess.Popen(["xdg-open", os.path.dirname(norm)])
+    except Exception as e:
+        return {"ok": False, "error": f"打开资源管理器失败：{e}"}, 500
+    return {"ok": True, "path": norm, "dir": os.path.dirname(norm)}, 200
 
 
 class BridgeHandler(http.server.BaseHTTPRequestHandler):
@@ -1630,6 +2032,8 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
                 latest_id = idx_data.get("latest_id")
                 found = next((it for it in reversed(idx_data.get("items") or []) if it.get("id") == latest_id), None)
             self._send_json({"ok": True, "item": _public_media_item(found)})
+        elif parsed.path == "/api/media/task":
+            self._send_json(get_media_task_snapshot())
         elif parsed.path.startswith("/api/media/file/"):
             parts = parsed.path[len("/api/media/file/"):].split("/")
             if len(parts) != 2 or parts[1] not in ("video", "audio"):
@@ -1649,8 +2053,50 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
             fsize = os.path.getsize(fpath)
             mime = entry.get("mime") or ("video/mp4" if kind == "video" else "audio/mpeg")
             fname_enc = urllib.parse.quote(entry.get("filename") or f"{kind}.bin")
+            range_hdr = self.headers.get("Range")
+            if range_hdr and range_hdr.startswith("bytes="):
+                try:
+                    spec = range_hdr[len("bytes="):].split(",")[0].strip()
+                    s_part, e_part = spec.split("-", 1)
+                    if s_part == "":
+                        length = int(e_part)
+                        start = max(0, fsize - length)
+                        end = fsize - 1
+                    else:
+                        start = int(s_part)
+                        end = int(e_part) if e_part else fsize - 1
+                    end = min(end, fsize - 1)
+                    if start < 0 or start > end or start >= fsize:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{fsize}")
+                        self.send_header("Access-Control-Allow-Origin", "*")
+                        self.end_headers()
+                        return
+                    chunk_len = end - start + 1
+                    self.send_response(206)
+                    self.send_header("Content-Type", mime)
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{fsize}")
+                    self.send_header("Content-Length", str(chunk_len))
+                    self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{fname_enc}")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    with open(fpath, "rb") as fp:
+                        fp.seek(start)
+                        rem = chunk_len
+                        while rem > 0:
+                            buf = fp.read(min(256 * 1024, rem))
+                            if not buf:
+                                break
+                            self.wfile.write(buf)
+                            rem -= len(buf)
+                    return
+                except Exception:
+                    pass
             self.send_response(200)
             self.send_header("Content-Type", mime)
+            self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(fsize))
             self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{fname_enc}")
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -1680,9 +2126,26 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(res, code)
             return
 
+        if parsed.path == "/api/media/import_url_async":
+            cfg = load_config()
+            res, code = start_media_url_task(cfg, body.get("url") or "")
+            self._send_json(res, code)
+            return
+
+        if parsed.path == "/api/media/task/cancel":
+            res, code = cancel_media_url_task()
+            self._send_json(res, code)
+            return
+
         if parsed.path == "/api/media/pick_local":
             cfg = load_config()
             res, code = pick_and_import_local_media(cfg)
+            self._send_json(res, code)
+            return
+
+        if parsed.path == "/api/media/reveal":
+            cfg = load_config()
+            res, code = reveal_media_in_explorer(cfg, body.get("id") or "", (body.get("kind") or "").strip().lower())
             self._send_json(res, code)
             return
 
