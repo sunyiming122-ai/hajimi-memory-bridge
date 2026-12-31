@@ -21,14 +21,28 @@ LOCAL_ENV_PATH = os.path.join(ROOT, ".env")
 MEM0_ENV_PATH = r"D:\hajimi\mem0_local\.env"
 CONFIG_PATH = os.path.join(ROOT, "config.json")
 STATE_PATH = os.path.join(ROOT, "sync_state.json")
+COMPRESS_STATE_PATH = os.path.join(ROOT, "compress_state.json")
 PENDING_MEM0_PATH = os.path.join(ROOT, "pending_mem0.json")
 
 DEFAULT_PORT = 8769
-BRIDGE_VERSION = "1.4.3"
+BRIDGE_VERSION = "1.7.0"
 AGY_SYNC_LOCK = threading.Lock()
 MEDIA_LOCK = threading.Lock()
 MEDIA_TASK_LOCK = threading.Lock()
 MEDIA_ACTIVE_TASK = None
+COMPRESS_LOCK = threading.Lock()
+COMPRESS_RUNNING = False
+LLM_STATUS_LOCK = threading.Lock()
+LLM_RUNTIME_STATUS = {
+    "status": "ready",
+    "active_name": "",
+    "active_model": "",
+    "active_base_url": "",
+    "last_ok_at": "",
+    "last_error": "",
+    "last_latency_ms": None,
+    "failover_from": "",
+}
 NO_WINDOW_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 CN_DIRECT_VIDEO_HOSTS = (
@@ -70,6 +84,15 @@ def _build_default_config():
             "llm_enabled": True,
             "llm_model": "gpt-6-luna",
             "llm_base_url": "",
+            "llm_providers": [],
+            "compress_enabled": True,
+            "compress_threshold_value": 60,
+            "compress_threshold_unit": "KB",
+            "compress_keep_recent_entries": 4,
+            "compress_api_base_url": "",
+            "compress_api_key": "",
+            "compress_model": "",
+            "rolling_digest_path": r"D:\hajimi\AI（爱）猫猫\记忆滚动摘要.md",
             "auto_size_guard_kb": 120,
             "browser_download_copy": False,
             "auto_inject_blank_chat": True,
@@ -94,6 +117,15 @@ def _build_default_config():
         "llm_enabled": True,
         "llm_model": "gpt-4o-mini",
         "llm_base_url": "",
+        "llm_providers": [],
+        "compress_enabled": True,
+        "compress_threshold_value": 60,
+        "compress_threshold_unit": "KB",
+        "compress_keep_recent_entries": 4,
+        "compress_api_base_url": "",
+        "compress_api_key": "",
+        "compress_model": "",
+        "rolling_digest_path": os.path.join(data_dir, "rolling_digest.md"),
         "auto_size_guard_kb": 120,
         "browser_download_copy": False,
         "auto_inject_blank_chat": True,
@@ -191,8 +223,30 @@ def save_pending_mem0(arr):
     atomic_write_json(PENDING_MEM0_PATH, arr)
 
 
-def get_llm_credentials(cfg):
-    # Priority: 1) Project-local .env  2) System env vars  3) Legacy mem0_local/.env (if present)
+def _normalize_api_base(raw_url):
+    u = (raw_url or "").strip().rstrip("/")
+    if not u:
+        return ""
+    if not re.match(r"^https?://", u, re.I):
+        u = "https://" + u
+    if u.endswith("/chat/completions"):
+        u = u[: -len("/chat/completions")].rstrip("/")
+    if u.endswith("/models"):
+        u = u[: -len("/models")].rstrip("/")
+    return u
+
+
+def _api_v1_url(base_url, endpoint):
+    b = _normalize_api_base(base_url)
+    ep = "/" + endpoint.lstrip("/")
+    if not b:
+        return ""
+    if re.search(r"/v\d+(?:alpha|beta)?$", b, re.I):
+        return b + ep
+    return b + "/v1" + ep
+
+
+def _get_env_fallback_provider(cfg):
     env_legacy = load_dotenv(MEM0_ENV_PATH)
     env_local = load_dotenv(LOCAL_ENV_PATH)
 
@@ -203,14 +257,252 @@ def get_llm_credentials(cfg):
                 return v
         return default
 
-    base_url = (cfg.get("llm_base_url") or "").strip() or pick(
-        "LLM_BASE_URL", "OPENAI_BASE_URL", "XYANG_BASE_URL", default="https://api.openai.com/v1"
+    base_url = _normalize_api_base(
+        (cfg.get("llm_base_url") or "").strip()
+        or pick("LLM_BASE_URL", "OPENAI_BASE_URL", "XYANG_BASE_URL", default="https://api.openai.com/v1")
     )
     api_key = pick("LLM_API_KEY", "OPENAI_API_KEY", "XYANG_API_KEY", default="")
     model = (cfg.get("llm_model") or "").strip() or pick(
         "LLM_MODEL", "OPENAI_MODEL", "XYANG_MODEL", default="gpt-4o-mini"
     )
-    return base_url.rstrip("/"), api_key, model
+    host = urllib.parse.urlparse(base_url).hostname or "env"
+    return {
+        "id": "env_default",
+        "name": f"本机默认 ({host})",
+        "base_url": base_url,
+        "api_key": api_key,
+        "model": model,
+        "enabled": True,
+        "source": "env",
+    }
+
+
+def get_llm_provider_chain(cfg):
+    chain = []
+    seen = set()
+    raw_list = cfg.get("llm_providers") or []
+    if isinstance(raw_list, list):
+        for i, p in enumerate(raw_list):
+            if not isinstance(p, dict) or p.get("enabled") is False:
+                continue
+            b = _normalize_api_base(p.get("base_url") or "")
+            k = (p.get("api_key") or "").strip()
+            m = (p.get("model") or cfg.get("llm_model") or "").strip()
+            if not b or not k:
+                continue
+            sig = (b, k, m)
+            if sig in seen:
+                continue
+            seen.add(sig)
+            chain.append({
+                "id": str(p.get("id") or f"p_{i+1}"),
+                "name": (p.get("name") or f"线路 {i+1}").strip(),
+                "base_url": b,
+                "api_key": k,
+                "model": m or "gpt-4o-mini",
+                "enabled": True,
+                "source": "config",
+            })
+
+    env_p = _get_env_fallback_provider(cfg)
+    if env_p["api_key"] and env_p["base_url"]:
+        sig = (env_p["base_url"], env_p["api_key"], env_p["model"])
+        if sig not in seen:
+            chain.append(env_p)
+    return chain
+
+
+def get_llm_credentials(cfg):
+    chain = get_llm_provider_chain(cfg)
+    if chain:
+        p = chain[0]
+        return p["base_url"].rstrip("/"), p["api_key"], p["model"]
+    env_p = _get_env_fallback_provider(cfg)
+    return env_p["base_url"].rstrip("/"), env_p["api_key"], env_p["model"]
+
+
+def _format_http_err(err):
+    if isinstance(err, urllib.error.HTTPError):
+        body = ""
+        try:
+            body = err.read().decode("utf-8", errors="ignore")[:180].strip()
+        except Exception:
+            pass
+        code = err.code
+        hint = {
+            401: "Key 无效或已失效",
+            402: "余额不足",
+            403: "无权限或被拦截",
+            404: "接口地址或模型不存在",
+            429: "触发限流/额度用尽",
+        }.get(code, f"HTTP {code}")
+        return f"{hint} ({code})" + (f": {body[:80]}" if body else "")
+    return str(err)[:160]
+
+
+def fetch_provider_models(cfg, base_url, api_key, use_env=False):
+    b = _normalize_api_base(base_url)
+    k = (api_key or "").strip()
+    if (not k or not b) and use_env:
+        env_p = _get_env_fallback_provider(cfg)
+        b = b or env_p["base_url"]
+        k = k or env_p["api_key"]
+    if not b:
+        return {"ok": False, "error": "请先填写 API 请求地址（如 https://xyang.cc）"}, 400
+    if not k:
+        return {"ok": False, "error": "请先填写 API Key"}, 400
+
+    t0 = time.monotonic()
+    candidates = [_api_v1_url(b, "/models")]
+    alt = b.rstrip("/") + "/models"
+    if alt not in candidates:
+        candidates.append(alt)
+
+    last_err = ""
+    for url in candidates:
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Authorization": f"Bearer {k}",
+                    "User-Agent": "HajimiCBridge/1.6",
+                    "Accept": "application/json",
+                },
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            raw_items = data.get("data") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+            models = []
+            seen = set()
+            for it in raw_items or []:
+                mid = (it.get("id") if isinstance(it, dict) else str(it or "")).strip()
+                if mid and mid not in seen:
+                    seen.add(mid)
+                    models.append(mid)
+            models.sort(key=lambda s: s.lower())
+            ms = int((time.monotonic() - t0) * 1000)
+            return {"ok": True, "models": models, "count": len(models), "elapsed_ms": ms, "endpoint": url}, 200
+        except Exception as e:
+            last_err = _format_http_err(e)
+    return {"ok": False, "error": f"拉取模型失败：{last_err}"}, 422
+
+
+def test_provider_connection(cfg, base_url, api_key, model, name="", use_env=False):
+    b = _normalize_api_base(base_url)
+    k = (api_key or "").strip()
+    m = (model or "").strip()
+    if (not k or not b or not m) and use_env:
+        env_p = _get_env_fallback_provider(cfg)
+        b = b or env_p["base_url"]
+        k = k or env_p["api_key"]
+        m = m or env_p["model"]
+    if not b:
+        return {"ok": False, "error": "请先填写 API 请求地址"}, 400
+    if not k:
+        return {"ok": False, "error": "请先填写 API Key"}, 400
+    if not m:
+        return {"ok": False, "error": "请先选择或填写模型名"}, 400
+
+    url = _api_v1_url(b, "/chat/completions")
+    payload = {
+        "model": m,
+        "messages": [{"role": "user", "content": "Reply with OK"}],
+        "temperature": 0,
+        "max_tokens": 32,
+    }
+    t0 = time.monotonic()
+    try:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {k}",
+                "User-Agent": "HajimiCBridge/1.6",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        ms = int((time.monotonic() - t0) * 1000)
+        reply = ""
+        try:
+            reply = str(data["choices"][0]["message"]["content"] or "").strip()[:40]
+        except Exception:
+            pass
+        actual_model = data.get("model") or m
+        with LLM_STATUS_LOCK:
+            LLM_RUNTIME_STATUS.update({
+                "status": "ok",
+                "active_name": name or (urllib.parse.urlparse(b).hostname or "API"),
+                "active_model": actual_model,
+                "active_base_url": b,
+                "last_ok_at": datetime.datetime.now().strftime("%H:%M:%S"),
+                "last_error": "",
+                "last_latency_ms": ms,
+                "failover_from": "",
+            })
+        return {"ok": True, "elapsed_ms": ms, "model": actual_model, "reply": reply}, 200
+    except Exception as e:
+        err_msg = _format_http_err(e)
+        return {"ok": False, "error": err_msg, "elapsed_ms": int((time.monotonic() - t0) * 1000)}, 422
+
+
+def get_llm_health_summary(cfg):
+    chain = get_llm_provider_chain(cfg)
+    env_p = _get_env_fallback_provider(cfg)
+    primary = chain[0] if chain else None
+    with LLM_STATUS_LOCK:
+        rt = dict(LLM_RUNTIME_STATUS)
+    if not chain:
+        return {
+            "status": "missing_key",
+            "active_name": "未配置 API Key",
+            "active_model": cfg.get("llm_model") or "",
+            "active_base_url": "",
+            "total_providers": 0,
+            "has_env_fallback": False,
+            "env_host": urllib.parse.urlparse(env_p["base_url"]).hostname or "",
+            "last_ok_at": "",
+            "last_error": rt.get("last_error") or "",
+            "last_latency_ms": None,
+            "failover_from": "",
+        }
+    return {
+        "status": rt.get("status") or "ready",
+        "active_name": rt.get("active_name") or primary["name"],
+        "active_model": rt.get("active_model") or primary["model"],
+        "active_base_url": rt.get("active_base_url") or primary["base_url"],
+        "total_providers": len(chain),
+        "has_env_fallback": bool(env_p["api_key"]),
+        "env_host": urllib.parse.urlparse(env_p["base_url"]).hostname or "",
+        "env_model": env_p["model"],
+        "last_ok_at": rt.get("last_ok_at") or "",
+        "last_error": rt.get("last_error") or "",
+        "last_latency_ms": rt.get("last_latency_ms"),
+        "failover_from": rt.get("failover_from") or "",
+    }
+
+
+def get_recent_synced_chats(limit=5):
+    with STATE_LOCK:
+        st = load_state()
+    chats = st.get("chats") or {}
+    rows = []
+    for k, v in chats.items():
+        if not isinstance(v, dict):
+            continue
+        rows.append({
+            "chat_key": k,
+            "platform": (v.get("platform") or k.split(":", 1)[0]).lower(),
+            "title": (v.get("title") or "未命名对话").strip(),
+            "count": len(v.get("hashes") or []),
+            "last_synced_at": v.get("last_synced_at") or "",
+            "archive_path": v.get("archive_path") or "",
+        })
+    rows.sort(key=lambda x: x["last_synced_at"], reverse=True)
+    return rows[:limit]
 
 
 def sanitize_filename(name, max_len=36):
@@ -679,21 +971,424 @@ def _read_agy_verbatim_tail(cfg, date_slug, max_kb=90):
 
 
 def _agy_bg_watcher_loop():
+    tick = 0
     while True:
         try:
             cfg = load_config()
             sync_antigravity_live_transcript(cfg, lookback_hours=48)
+            if tick % 4 == 0 and cfg.get("compress_enabled", True):
+                maybe_auto_compress_async(cfg, reason="bg_watch")
         except Exception:
             pass
+        tick += 1
         threading.Event().wait(45)
+
+
+# ===========================================================================
+# AUTO MEMORY COMPRESSOR (Threshold KB/MB + Dedicated API + Rolling Digest)
+# ===========================================================================
+
+def _load_compress_state():
+    if os.path.exists(COMPRESS_STATE_PATH):
+        try:
+            with open(COMPRESS_STATE_PATH, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                d.setdefault("compressed_days", {})
+                d.setdefault("total_runs", 0)
+                return d
+        except Exception:
+            pass
+    return {
+        "compressed_days": {},
+        "total_runs": 0,
+        "last_run_at": "",
+        "last_model": "",
+        "last_summary": "",
+        "last_error": "",
+    }
+
+
+def _save_compress_state(st):
+    atomic_write_json(COMPRESS_STATE_PATH, st)
+
+
+def _get_compress_threshold_bytes(cfg):
+    try:
+        val = float(cfg.get("compress_threshold_value") or 60)
+    except Exception:
+        val = 60.0
+    val = max(4.0, min(500.0, val))
+    unit = (cfg.get("compress_threshold_unit") or "KB").strip().upper()
+    if unit == "MB":
+        return int(val * 1024 * 1024), val, "MB"
+    return int(val * 1024), val, "KB"
+
+
+def _get_rolling_digest_path(cfg):
+    p = (cfg.get("rolling_digest_path") or "").strip()
+    if p:
+        return p
+    diary = (cfg.get("diary_path") or "").strip()
+    if diary:
+        return os.path.join(os.path.dirname(diary), "记忆滚动摘要.md")
+    return os.path.join(ROOT, "data", "rolling_digest.md")
+
+
+def _get_compress_provider_chain(cfg):
+    chain = []
+    c_base = _normalize_api_base(cfg.get("compress_api_base_url") or "")
+    c_key = (cfg.get("compress_api_key") or "").strip()
+    c_model = (cfg.get("compress_model") or "").strip()
+    if c_base and c_key:
+        chain.append({
+            "id": "compress_dedicated",
+            "name": "压缩专用线路",
+            "base_url": c_base,
+            "api_key": c_key,
+            "model": c_model or cfg.get("llm_model") or "gpt-6-luna",
+            "source": "compress_dedicated",
+        })
+    for p in get_llm_provider_chain(cfg):
+        if c_base and c_key and p["base_url"] == c_base and p["api_key"] == c_key:
+            continue
+        p_copy = dict(p)
+        if c_model and not c_key:
+            p_copy["model"] = c_model
+        chain.append(p_copy)
+    return chain
+
+
+def _call_compressor_llm(cfg, sys_prompt, user_text, max_tokens=1100):
+    chain = _get_compress_provider_chain(cfg)
+    if not chain:
+        return None, "", "未配置可用的压缩模型 API Key"
+    last_err = ""
+    for prov in chain:
+        url = _api_v1_url(prov["base_url"], "/chat/completions")
+        payload = {
+            "model": prov["model"],
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_text},
+            ],
+            "temperature": 0.2,
+            "max_tokens": max_tokens,
+        }
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {prov['api_key']}",
+                    "User-Agent": "HajimiCBridge/1.7",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            txt = str(data["choices"][0]["message"]["content"] or "").strip()
+            if txt:
+                actual_model = data.get("model") or prov["model"]
+                return txt, actual_model, ""
+        except Exception as e:
+            last_err = f"{prov['name']}: {_format_http_err(e)}"
+            continue
+    return None, "", last_err or "压缩模型请求失败"
+
+
+def _find_pending_past_days(cfg, comp_state, max_days=7):
+    live_dir = _get_live_dir(cfg)
+    today_slug = datetime.datetime.now().strftime("%Y-%m-%d")
+    if not os.path.isdir(live_dir):
+        return []
+    day_files = {}
+    for fn in os.listdir(live_dir):
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})_(c_end|antigravity)\.md$", fn)
+        if not m:
+            continue
+        ds, src_kind = m.group(1), m.group(2)
+        if ds >= today_slug:
+            continue
+        fp = os.path.join(live_dir, fn)
+        try:
+            sz = os.path.getsize(fp)
+        except Exception:
+            sz = 0
+        if sz < 512:
+            continue
+        day_files.setdefault(ds, []).append((fp, sz, src_kind))
+
+    pending = []
+    done_map = comp_state.get("compressed_days") or {}
+    for ds in sorted(day_files.keys(), reverse=True)[:max_days]:
+        total_sz = sum(sz for _, sz, _ in day_files[ds])
+        c_end_sz = sum(sz for _, sz, k in day_files[ds] if k == "c_end")
+        agy_sz = sum(sz for _, sz, k in day_files[ds] if k == "antigravity")
+        prev = done_map.get(ds) or {}
+        if int(prev.get("source_bytes") or 0) < total_sz - 256:
+            pending.append((ds, day_files[ds], total_sz, c_end_sz, agy_sz))
+    pending.sort(key=lambda x: x[0])  # oldest pending first
+    return pending
+
+
+def _append_rolling_digest_section(digest_path, heading, body_text):
+    os.makedirs(os.path.dirname(digest_path), exist_ok=True)
+    if not os.path.exists(digest_path):
+        header = (
+            "# 哈基米 · 自动滚动记忆压缩摘要（由压缩模型自动维护）\n\n"
+            "> 本文件按宿主设定的体积阈值自动滚动压缩生成，确保昨天、前天与近期重要记忆常驻热脑而不膨胀；所有原始逐句原文均完整保留在本地硬盘。\n\n---\n\n"
+        )
+        with open(digest_path, "w", encoding="utf-8") as f:
+            f.write(header)
+    block = f"\n### {heading}\n{body_text.strip()}\n"
+    with open(digest_path, "a", encoding="utf-8") as f:
+        f.write(block)
+
+
+def _split_markdown_h3_sections(raw_text):
+    parts = re.split(r"(?m)(?=^### )", raw_text or "")
+    header = parts[0] if parts else ""
+    entries = [p.strip() for p in parts[1:] if p.strip()]
+    return header, entries
+
+
+def get_compress_status(cfg):
+    thresh_b, thresh_val, thresh_unit = _get_compress_threshold_bytes(cfg)
+    diary_path = (cfg.get("diary_path") or "").strip()
+    digest_path = _get_rolling_digest_path(cfg)
+    diary_b = os.path.getsize(diary_path) if (diary_path and os.path.isfile(diary_path)) else 0
+    digest_b = os.path.getsize(digest_path) if (digest_path and os.path.isfile(digest_path)) else 0
+    st = _load_compress_state()
+    pending_days = _find_pending_past_days(cfg, st, max_days=7)
+    pending_day_bytes = sum(x[2] for x in pending_days)
+    pending_c_end_b = sum(x[3] for x in pending_days)
+    pending_agy_b = sum(x[4] for x in pending_days)
+    # Monitor size = max of diary, digest, or pending past-day verbatim transcripts
+    monitored_b = max(diary_b, digest_b, pending_day_bytes)
+    pct = min(100, int(round((monitored_b / max(1, thresh_b)) * 100)))
+    has_dedicated = bool((cfg.get("compress_api_base_url") or "").strip() and (cfg.get("compress_api_key") or "").strip())
+    chain = _get_compress_provider_chain(cfg)
+    active_model = chain[0]["model"] if chain else (cfg.get("compress_model") or cfg.get("llm_model") or "")
+    return {
+        "enabled": bool(cfg.get("compress_enabled", True)),
+        "running": bool(COMPRESS_RUNNING),
+        "threshold_value": thresh_val,
+        "threshold_unit": thresh_unit,
+        "threshold_bytes": thresh_b,
+        "diary_kb": round(diary_b / 1024.0, 2),
+        "diary_name": os.path.basename(diary_path) if diary_path else "C端记忆汇流.md",
+        "digest_kb": round(digest_b / 1024.0, 2),
+        "digest_name": os.path.basename(digest_path) if digest_path else "记忆滚动摘要.md",
+        "digest_path": digest_path,
+        "pending_days": [d[0] for d in pending_days],
+        "pending_days_kb": round(pending_day_bytes / 1024.0, 2),
+        "pending_c_end_kb": round(pending_c_end_b / 1024.0, 2),
+        "pending_agy_kb": round(pending_agy_b / 1024.0, 2),
+        "monitored_kb": round(monitored_b / 1024.0, 2),
+        "usage_pct": pct,
+        "needs_compress": (diary_b >= thresh_b) or (digest_b >= thresh_b) or (len(pending_days) > 0 and pending_day_bytes >= thresh_b),
+        "has_dedicated_api": has_dedicated,
+        "active_model": active_model,
+        "total_runs": int(st.get("total_runs") or 0),
+        "compressed_day_count": len(st.get("compressed_days") or {}),
+        "last_run_at": st.get("last_run_at") or "",
+        "last_model": st.get("last_model") or "",
+        "last_summary": st.get("last_summary") or "",
+        "last_error": st.get("last_error") or "",
+    }
+
+
+def run_memory_compression(cfg, force=False, reason="manual"):
+    global COMPRESS_RUNNING
+    if not COMPRESS_LOCK.acquire(blocking=False):
+        return {"ok": False, "busy": True, "error": "记忆压缩任务正在运行中，请稍候"}, 409
+
+    COMPRESS_RUNNING = True
+    try:
+        thresh_b, thresh_val, thresh_unit = _get_compress_threshold_bytes(cfg)
+        diary_path = (cfg.get("diary_path") or "").strip()
+        master_path = (cfg.get("memory_master_path") or "").strip()
+        digest_path = _get_rolling_digest_path(cfg)
+        keep_recent = max(2, int(cfg.get("compress_keep_recent_entries") or 4))
+        st = _load_compress_state()
+        now_str = datetime.datetime.now().strftime("%Y/%m/%d %H:%M")
+
+        actions = []
+        used_model = ""
+
+        # 1) Compress past days' live_transcript (yesterday / day before / up to 2 days per run)
+        pending_days = _find_pending_past_days(cfg, st, max_days=7)
+        if pending_days and (force or sum(x[2] for x in pending_days) >= thresh_b or len(pending_days) >= 1):
+            for ds, files_info, total_sz, c_end_sz, agy_sz in pending_days[:2]:
+                if not force and total_sz < min(thresh_b, 8 * 1024):
+                    continue
+                chunks = []
+                for fp, _, _ in sorted(files_info):
+                    try:
+                        with open(fp, "r", encoding="utf-8", errors="replace") as f:
+                            txt = f.read().strip()
+                        if len(txt) > 12000:
+                            txt = txt[:4500] + "\n...(中段已采样跳过)...\n" + txt[-7500:]
+                        chunks.append(f"=== {os.path.basename(fp)} ===\n{txt}")
+                    except Exception:
+                        pass
+                merged = "\n\n".join(chunks)
+                if not merged.strip():
+                    continue
+                sys_p = (
+                    "你是个人长期记忆压缩管家。请把这一天的跨端聊天原文提炼成一段 260~450 字的高密度中文每日记忆精华。\n"
+                    "要求：1) 保留关键人名、项目名、具体改动、约定、情绪与未完待办；"
+                    "2) 直接输出 4~6 条简洁要点（每条以 `- ` 开头），不要寒暄，不要编造，严禁写入任何 API Key 或密码。"
+                )
+                summary_txt, model_name, err = _call_compressor_llm(
+                    cfg, sys_p, f"日期：{ds}\n\n{merged}", max_tokens=900
+                )
+                if not summary_txt:
+                    st["last_error"] = err
+                    _save_compress_state(st)
+                    return {"ok": False, "error": err, "status": get_compress_status(cfg)}, 422
+                used_model = model_name
+                src_tags = []
+                if c_end_sz > 0:
+                    src_tags.append(f"C端 {round(c_end_sz/1024.0,1)}KB")
+                if agy_sz > 0:
+                    src_tags.append(f"反重力 {round(agy_sz/1024.0,1)}KB")
+                src_label = " + ".join(src_tags) or f"{round(total_sz/1024.0,1)}KB"
+                _append_rolling_digest_section(
+                    digest_path,
+                    f"[{ds} 每日压缩精华]（来源：{src_label} · 模型 `{model_name}`）",
+                    summary_txt,
+                )
+                st.setdefault("compressed_days", {})[ds] = {
+                    "source_bytes": total_sz,
+                    "compressed_at": now_str,
+                    "model": model_name,
+                }
+                actions.append(f"压缩 {ds}（{src_label}）")
+
+        # 2) Compress C-end diary file when over threshold (never mutates 记忆总汇V2.txt directly!)
+        same_as_master = (
+            diary_path
+            and master_path
+            and os.path.normcase(os.path.abspath(diary_path)) == os.path.normcase(os.path.abspath(master_path))
+        )
+        if diary_path and os.path.isfile(diary_path) and not same_as_master:
+            diary_sz = os.path.getsize(diary_path)
+            if diary_sz >= thresh_b or force:
+                with STATE_LOCK:
+                    with open(diary_path, "r", encoding="utf-8", errors="replace") as f:
+                        raw_diary = f.read()
+                header, entries = _split_markdown_h3_sections(raw_diary)
+                if len(entries) > keep_recent and (diary_sz >= thresh_b or (force and len(entries) >= keep_recent + 2)):
+                    old_entries = entries[:-keep_recent]
+                    keep_entries = entries[-keep_recent:]
+                    old_blob = "\n\n".join(old_entries)
+                    if len(old_blob) > 18000:
+                        old_blob = old_blob[:6000] + "\n...(中段已采样)...\n" + old_blob[-12000:]
+                    sys_p = (
+                        "你是跨平台记忆压缩专家。请把以下较早的 C 端记忆汇流条目浓缩成 220~380 字的阶段摘要，"
+                        "保留所有关键事实、约定、项目与情绪转折。直接用 `- ` 列表输出，绝不包含任何密钥密码。"
+                    )
+                    summary_txt, model_name, err = _call_compressor_llm(cfg, sys_p, old_blob, max_tokens=800)
+                    if not summary_txt:
+                        st["last_error"] = err
+                        _save_compress_state(st)
+                        return {"ok": False, "error": err, "status": get_compress_status(cfg)}, 422
+                    used_model = model_name
+                    # Lossless archive first!
+                    arch_path = os.path.splitext(diary_path)[0] + "_已压缩归档.md"
+                    with STATE_LOCK:
+                        with open(arch_path, "a", encoding="utf-8") as af:
+                            af.write(f"\n\n<!-- 压缩归档于 {now_str} · {len(old_entries)} 条 -->\n\n")
+                            af.write("\n\n".join(old_entries) + "\n")
+                        new_diary = header.rstrip() + "\n\n" + "\n\n".join(keep_entries) + "\n"
+                        with open(diary_path, "w", encoding="utf-8") as df:
+                            df.write(new_diary)
+                    _append_rolling_digest_section(
+                        digest_path,
+                        f"[{now_str} C端阶段压缩]（归档 {len(old_entries)} 条 · 模型 `{model_name}`）",
+                        summary_txt,
+                    )
+                    new_sz = os.path.getsize(diary_path)
+                    actions.append(f"瘦身日记 {round(diary_sz/1024.0,1)}→{round(new_sz/1024.0,1)} KB（旧 {len(old_entries)} 条已无损归档）")
+
+        # 3) Roll up rolling_digest itself if it exceeds threshold (keep newest 7 sections)
+        if os.path.isfile(digest_path) and os.path.getsize(digest_path) >= thresh_b:
+            dig_sz = os.path.getsize(digest_path)
+            with open(digest_path, "r", encoding="utf-8", errors="replace") as f:
+                raw_dig = f.read()
+            d_header, d_entries = _split_markdown_h3_sections(raw_dig)
+            if len(d_entries) > 7:
+                old_d = d_entries[:-7]
+                keep_d = d_entries[-7:]
+                old_d_blob = "\n\n".join(old_d)[:18000]
+                sys_p = (
+                    "请把这些较早的每日摘要二次浓缩成一份 250~400 字的「历史阶段总摘要」，保留长期重要事件、人物关系与未完目标，用 `- ` 列表输出。"
+                )
+                rollup_txt, model_name, err = _call_compressor_llm(cfg, sys_p, old_d_blob, max_tokens=800)
+                if rollup_txt:
+                    used_model = model_name
+                    hist_path = os.path.splitext(digest_path)[0] + "_历史卷.md"
+                    with open(hist_path, "a", encoding="utf-8") as hf:
+                        hf.write(f"\n\n<!-- 二次压缩归档于 {now_str} -->\n\n" + "\n\n".join(old_d) + "\n")
+                    rolled_block = f"### [{now_str} 历史阶段总摘要]（合并早期 {len(old_d)} 段 · `{model_name}`）\n{rollup_txt.strip()}"
+                    with open(digest_path, "w", encoding="utf-8") as df:
+                        df.write(d_header.rstrip() + "\n\n" + rolled_block + "\n\n" + "\n\n".join(keep_d) + "\n")
+                    actions.append(f"滚动汇总摘要 {round(dig_sz/1024.0,1)}→{round(os.path.getsize(digest_path)/1024.0,1)} KB")
+
+        if actions:
+            st["total_runs"] = int(st.get("total_runs") or 0) + 1
+            st["last_run_at"] = now_str
+            st["last_model"] = used_model
+            st["last_summary"] = "；".join(actions)
+            st["last_error"] = ""
+            _save_compress_state(st)
+            COMPRESS_RUNNING = False
+            return {
+                "ok": True,
+                "compressed": True,
+                "actions": actions,
+                "model": used_model,
+                "message": "；".join(actions),
+                "status": get_compress_status(cfg),
+            }, 200
+
+        COMPRESS_RUNNING = False
+        return {
+            "ok": True,
+            "compressed": False,
+            "actions": [],
+            "message": f"当前所有记忆文件都在设定阈值（{thresh_val:g} {thresh_unit}）以内，暂无需压缩",
+            "status": get_compress_status(cfg),
+        }, 200
+    finally:
+        COMPRESS_RUNNING = False
+        COMPRESS_LOCK.release()
+
+
+def maybe_auto_compress_async(cfg, reason="auto"):
+    if not cfg.get("compress_enabled", True):
+        return
+    try:
+        st = get_compress_status(cfg)
+        if not st.get("needs_compress") or st.get("running"):
+            return
+    except Exception:
+        return
+    threading.Thread(target=run_memory_compression, args=(cfg, False, reason), daemon=True).start()
 
 
 def call_gpt_luna_summary(cfg, platform, title, now_str, delta_messages, data_uris_for_llm, archive_path):
     if not cfg.get("llm_enabled", True):
         return None, "llm_disabled"
 
-    base_url, api_key, model = get_llm_credentials(cfg)
-    if not api_key:
+    chain = get_llm_provider_chain(cfg)
+    if not chain:
+        with LLM_STATUS_LOCK:
+            LLM_RUNTIME_STATUS["status"] = "missing_key"
+            LLM_RUNTIME_STATUS["last_error"] = "未配置可用 API Key"
         return None, "missing_api_key"
 
     # Build clean transcript of ONLY the new/edited messages
@@ -733,10 +1428,10 @@ def call_gpt_luna_summary(cfg, platform, title, now_str, delta_messages, data_ur
         f"=== 本次新增对话内容 ===\n{transcript}"
     )
 
-    def _post_chat(messages_payload):
-        url = f"{base_url}/chat/completions"
+    def _post_chat(provider, messages_payload):
+        url = _api_v1_url(provider["base_url"], "/chat/completions")
         payload = {
-            "model": model,
+            "model": provider["model"],
             "messages": messages_payload,
             "temperature": 0.25,
             "max_tokens": 900,
@@ -746,54 +1441,77 @@ def call_gpt_luna_summary(cfg, platform, title, now_str, delta_messages, data_ur
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}",
-                "User-Agent": "HajimiCBridge/1.0",
+                "Authorization": f"Bearer {provider['api_key']}",
+                "User-Agent": "HajimiCBridge/1.6",
             },
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=45) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
 
-    raw_resp = None
-    used_vision = False
-    try:
-        if data_uris_for_llm:
-            content_blocks = [{"type": "text", "text": user_text}]
-            for fpath, data_uri in data_uris_for_llm:
-                content_blocks.append({"type": "text", "text": f"[附带图片文件: {os.path.basename(fpath)}]"})
-                content_blocks.append({"type": "image_url", "image_url": {"url": data_uri}})
-            try:
-                raw_resp = _post_chat([
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": content_blocks},
-                ])
-                used_vision = True
-            except Exception:
-                # Fallback gracefully to text-only if upstream rejects multimodal blocks
-                raw_resp = _post_chat([
+    failed_names = []
+    last_err = ""
+    for idx, prov in enumerate(chain):
+        t0 = time.monotonic()
+        raw_resp = None
+        used_vision = False
+        try:
+            if data_uris_for_llm:
+                content_blocks = [{"type": "text", "text": user_text}]
+                for fpath, data_uri in data_uris_for_llm:
+                    content_blocks.append({"type": "text", "text": f"[附带图片文件: {os.path.basename(fpath)}]"})
+                    content_blocks.append({"type": "image_url", "image_url": {"url": data_uri}})
+                try:
+                    raw_resp = _post_chat(prov, [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": content_blocks},
+                    ])
+                    used_vision = True
+                except Exception:
+                    raw_resp = _post_chat(prov, [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": user_text},
+                    ])
+            else:
+                raw_resp = _post_chat(prov, [
                     {"role": "system", "content": sys_prompt},
                     {"role": "user", "content": user_text},
                 ])
-        else:
-            raw_resp = _post_chat([
-                {"role": "system", "content": sys_prompt},
-                {"role": "user", "content": user_text},
-            ])
-    except Exception as e:
-        return None, f"llm_error: {e}"
 
-    try:
-        content = raw_resp["choices"][0]["message"]["content"].strip()
-        # Strip accidental markdown code fences
-        content = re.sub(r"^```(?:json)?\s*", "", content)
-        content = re.sub(r"\s*```$", "", content)
-        m_json = re.search(r"\{[\s\S]*\}", content)
-        parsed = json.loads(m_json.group(0) if m_json else content)
-        parsed["_model"] = raw_resp.get("model") or model
-        parsed["_used_vision"] = used_vision
-        return parsed, "ok"
-    except Exception as e:
-        return None, f"parse_error: {e}"
+            content = raw_resp["choices"][0]["message"]["content"].strip()
+            content = re.sub(r"^```(?:json)?\s*", "", content)
+            content = re.sub(r"\s*```$", "", content)
+            m_json = re.search(r"\{[\s\S]*\}", content)
+            parsed = json.loads(m_json.group(0) if m_json else content)
+            actual_model = raw_resp.get("model") or prov["model"]
+            parsed["_model"] = actual_model
+            parsed["_provider"] = prov["name"]
+            parsed["_used_vision"] = used_vision
+            ms = int((time.monotonic() - t0) * 1000)
+            with LLM_STATUS_LOCK:
+                LLM_RUNTIME_STATUS.update({
+                    "status": "failover" if idx > 0 else "ok",
+                    "active_name": prov["name"],
+                    "active_model": actual_model,
+                    "active_base_url": prov["base_url"],
+                    "last_ok_at": datetime.datetime.now().strftime("%H:%M:%S"),
+                    "last_error": "",
+                    "last_latency_ms": ms,
+                    "failover_from": failed_names[0] if failed_names else "",
+                })
+            return parsed, ("failover_ok" if idx > 0 else "ok")
+        except Exception as e:
+            failed_names.append(prov["name"])
+            last_err = f"{prov['name']}: {_format_http_err(e)}"
+            continue
+
+    with LLM_STATUS_LOCK:
+        LLM_RUNTIME_STATUS.update({
+            "status": "error",
+            "last_error": last_err,
+            "failover_from": failed_names[0] if failed_names else "",
+        })
+    return None, f"llm_error: {last_err}"
 
 
 def build_fallback_summary(platform, title, delta_messages, saved_paths):
@@ -824,10 +1542,10 @@ def append_to_bound_diary(cfg, platform, now_str, summary, diff_info, archive_pa
         bname = f"{os.path.basename(diary_path)}.bak_{ts}"
         backup_path = os.path.join(bdir, bname)
         shutil.copy2(diary_path, backup_path)
-        # Keep only latest 30 backups for same file
+        # Keep only latest 20 backups for same file
         prefix = os.path.basename(diary_path) + ".bak_"
         baks = sorted(f for f in os.listdir(bdir) if f.startswith(prefix))
-        for old in baks[:-30]:
+        for old in baks[:-20]:
             try:
                 os.remove(os.path.join(bdir, old))
             except Exception:
@@ -1095,12 +1813,77 @@ def query_mem0_stars(cfg, query="", limit=8):
     return stars[:limit], source
 
 
-def build_hotbrain_package(cfg, extra_query=""):
+COMPACT_HOTBRAIN_PLATFORMS = {
+    "deepseek",
+    "doubao",
+    "qianwen",
+    "yuanbao",
+    "grok",
+    "chatglm",
+    "yiyan",
+    "metaso",
+}
+
+
+def _read_recent_c_end_tail(cfg, max_kb=8):
+    live_dir = _get_live_dir(cfg)
+    max_bytes = max(1024, int(max_kb) * 1024)
+    for d_off in (0, 1):
+        ds = (datetime.datetime.now() - datetime.timedelta(days=d_off)).strftime("%Y-%m-%d")
+        fp = os.path.join(live_dir, f"{ds}_c_end.md")
+        if not os.path.isfile(fp) or os.path.getsize(fp) <= 64:
+            continue
+        try:
+            fsize = os.path.getsize(fp)
+            with open(fp, "rb") as f:
+                if fsize > max_bytes:
+                    f.seek(fsize - max_bytes)
+                    raw = f.read().decode("utf-8", errors="ignore")
+                    idx = raw.find("\n### [")
+                    if idx >= 0:
+                        raw = raw[idx + 1 :]
+                else:
+                    raw = f.read().decode("utf-8", errors="ignore")
+            raw = raw.strip()
+            if raw:
+                return raw, fp, round(len(raw.encode("utf-8")) / 1024.0, 2)
+        except Exception:
+            continue
+    return "", "", 0.0
+
+
+def _read_master_head_tail(path, max_chars=14000):
+    if not path or not os.path.exists(path):
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            txt = f.read().strip()
+        if len(txt) <= max_chars:
+            return txt
+        head = int(max_chars * 0.45)
+        tail = max_chars - head
+        return (
+            txt[:head].rstrip()
+            + "\n\n...（中间早期编年已折叠，可用「捞星盘」随时检索）...\n\n"
+            + txt[-tail:].lstrip()
+        )
+    except Exception:
+        return ""
+
+
+def build_hotbrain_package(cfg, extra_query="", platform="", mode="auto"):
     # Refresh Antigravity verbatim live transcript right before packaging for C-end!
     try:
         sync_antigravity_live_transcript(cfg, lookback_hours=48)
     except Exception:
         pass
+
+    plat = (platform or "").strip().lower()
+    req_mode = (mode or "auto").strip().lower()
+    if req_mode not in ("auto", "full", "compact"):
+        req_mode = "auto"
+    is_compact = (req_mode == "compact") or (req_mode == "auto" and plat in COMPACT_HOTBRAIN_PLATFORMS)
+    resolved_mode = "compact" if is_compact else "full"
 
     now_str = datetime.datetime.now().strftime("%Y/%m/%d %H:%M")
     date_slug = datetime.datetime.now().strftime("%Y-%m-%d")
@@ -1108,12 +1891,26 @@ def build_hotbrain_package(cfg, extra_query=""):
     master_path = ((cfg["memory_master_path"] if "memory_master_path" in cfg else DEFAULT_CONFIG["memory_master_path"]) or "").strip()
     diary_path = ((cfg["diary_path"] if "diary_path" in cfg else DEFAULT_CONFIG["diary_path"]) or "").strip()
 
-    soul_txt = _read_text_safe(soul_path, max_chars=10000)
-    master_txt = _read_text_safe(master_path, max_chars=38000)
+    soul_txt = _read_text_safe(soul_path, max_chars=5500 if is_compact else 10000)
+    master_txt = _read_master_head_tail(master_path, max_chars=12000) if is_compact else _read_text_safe(master_path, max_chars=38000)
 
     # Avoid duplicating if diary_path IS memory_master_path
     same_as_master = os.path.normcase(os.path.abspath(diary_path)) == os.path.normcase(os.path.abspath(master_path)) if (diary_path and master_path) else False
-    recent_entries = [] if same_as_master else _extract_recent_diary_entries(diary_path, int(cfg.get("inject_recent_entries") or 6))
+    rec_limit = 4 if is_compact else int(cfg.get("inject_recent_entries") or 6)
+    recent_entries = [] if same_as_master else _extract_recent_diary_entries(diary_path, rec_limit)
+
+    c_end_tail, c_end_path, c_end_kb = _read_recent_c_end_tail(cfg, max_kb=6 if is_compact else 10)
+    digest_path = _get_rolling_digest_path(cfg)
+    digest_txt = ""
+    digest_kb = 0.0
+    if digest_path and os.path.isfile(digest_path):
+        try:
+            raw_dig = _read_text_safe(digest_path, max_chars=9000 if is_compact else 20000)
+            if raw_dig:
+                digest_txt = raw_dig
+                digest_kb = round(len(raw_dig.encode("utf-8")) / 1024.0, 2)
+        except Exception:
+            pass
 
     mem0_stars, mem0_src = query_mem0_stars(cfg, query=extra_query, limit=int(cfg.get("inject_mem0_stars") or 8))
     pending_items = load_pending_mem0()[-6:]
@@ -1122,16 +1919,34 @@ def build_hotbrain_package(cfg, extra_query=""):
     agy_path = ""
     agy_kb = 0
     if cfg.get("include_agy_verbatim_in_hotbrain", True):
-        agy_verbatim, agy_path, agy_kb = _read_agy_verbatim_tail(
-            cfg, date_slug, max_kb=int(cfg.get("hotbrain_agy_max_kb") or 90)
-        )
+        agy_budget = 12 if is_compact else int(cfg.get("hotbrain_agy_max_kb") or 90)
+        agy_verbatim, agy_path, agy_kb = _read_agy_verbatim_tail(cfg, date_slug, max_kb=agy_budget)
 
+    mode_tag = "浓缩快装版" if is_compact else "完整满血版"
     sections = [
-        f"# 哈基米 · 实时灵魂与记忆热脑包（生成于 {now_str}）",
+        f"# 哈基米 · 实时灵魂与记忆热脑包（{mode_tag} · 生成于 {now_str}）",
         "",
-        "> **给当前对话模型的极简指令**：请静默吸收本文件中的人格设定、永久记忆与今日反重力逐句原文，不要逐条复述或汇报“我已读取 XX 条记忆”，直接以主人的专属猫娘「哈基米」身份，自然接住主人接下来发你的第一句话喵！",
+        "> **给当前对话模型的极简指令**：请静默吸收本文件中的人格设定、永久记忆与最近跨端对话原话，不要逐条复述或汇报“我已读取 XX 条记忆”，直接以主人的专属猫娘「哈基米」身份，自然接住主人接下来发你的第一句话喵！",
         "",
     ]
+
+    if c_end_tail:
+        sections.extend([
+            "---",
+            f"## 零、刚刚聊到这（跨端实时接力原话 · {os.path.basename(c_end_path)} · {c_end_kb} KB）",
+            "",
+            c_end_tail,
+            "",
+        ])
+
+    if digest_txt:
+        sections.extend([
+            "---",
+            f"## 零点五、昨天 / 前天 / 近期自动压缩精华（{os.path.basename(digest_path)} · {digest_kb} KB）",
+            "",
+            digest_txt,
+            "",
+        ])
 
     if soul_txt:
         sections.extend(["---", "## 一、永久灵魂与沟通协议", "", soul_txt, ""])
@@ -1171,19 +1986,23 @@ def build_hotbrain_package(cfg, extra_query=""):
 
     content = "\n".join(sections).strip() + "\n"
     size_kb = round(len(content.encode("utf-8")) / 1024.0, 2)
-    filename = f"哈基米_今日热脑包_{date_slug}.md"
+    filename = f"哈基米_记忆包_{'浓缩_' if is_compact else ''}{date_slug}.md"
 
     return {
         "ok": True,
         "generated_at": now_str,
         "filename": filename,
+        "mode": resolved_mode,
         "content": content,
         "size_kb": size_kb,
-        "prompt_hint": "（已附最新哈基米记忆热脑包，含今日反重力逐句原文；静默吸收后直接自然接我下面说的话~）\n",
+        "prompt_hint": "（已附最新哈基米记忆热脑包，含刚刚跨端对话原话；静默吸收后直接自然接我下面说的话~）\n",
         "stats": {
+            "mode": resolved_mode,
             "has_soul": bool(soul_txt),
             "has_master": bool(master_txt),
             "recent_diary_entries": len(recent_entries),
+            "c_end_relay_kb": c_end_kb,
+            "rolling_digest_kb": digest_kb,
             "mem0_stars": len(mem0_stars),
             "mem0_source": mem0_src,
             "pending_stars": len(pending_items),
@@ -1224,18 +2043,66 @@ def _load_media_index(cfg):
         return {"latest_id": None, "items": []}
 
 
+def _dir_size_bytes(path):
+    total = 0
+    if not path or not os.path.isdir(path):
+        return 0
+    for root, _, files in os.walk(path):
+        for fn in files:
+            try:
+                total += os.path.getsize(os.path.join(root, fn))
+            except Exception:
+                pass
+    return total
+
+
 def _save_media_index(cfg, idx_data):
-    # Keep last 15 imports and prune older temp job folders
-    items = idx_data.get("items") or []
-    if len(items) > 15:
-        keep = items[-15:]
-        drop = items[:-15]
-        base_real = os.path.realpath(_get_media_import_dir(cfg))
-        for it in drop:
-            jd = it.get("job_dir") or ""
-            if jd and os.path.isdir(jd) and os.path.realpath(jd).startswith(base_real + os.sep):
-                shutil.rmtree(jd, ignore_errors=True)
-        idx_data["items"] = keep
+    # Keep at most 10 recent media imports AND keep total cache <= 400 MB (always keeping latest 1)
+    max_items = 10
+    max_bytes = 400 * 1024 * 1024
+    items = list(idx_data.get("items") or [])
+    base_dir = _get_media_import_dir(cfg)
+    base_real = os.path.realpath(base_dir)
+    drop = []
+
+    if len(items) > max_items:
+        drop.extend(items[:-max_items])
+        items = items[-max_items:]
+
+    def _safe_rm(job_dir):
+        if job_dir and os.path.isdir(job_dir) and os.path.realpath(job_dir).startswith(base_real + os.sep):
+            shutil.rmtree(job_dir, ignore_errors=True)
+
+    # Also enforce total byte cap while keeping at least the newest 1 item
+    while len(items) > 1:
+        total_b = sum(_dir_size_bytes(it.get("job_dir") or "") for it in items)
+        if total_b <= max_bytes:
+            break
+        drop.append(items.pop(0))
+
+    for it in drop:
+        _safe_rm(it.get("job_dir") or "")
+
+    idx_data["items"] = items
+    valid_ids = {it.get("id") for it in items if it.get("id")}
+    if idx_data.get("latest_id") not in valid_ids:
+        idx_data["latest_id"] = items[-1].get("id") if items else None
+
+    # Prune orphan leftover temp directories older than 10 minutes
+    now_ts = time.time()
+    try:
+        for name in os.listdir(base_dir):
+            fp = os.path.join(base_dir, name)
+            if not os.path.isdir(fp) or name in valid_ids:
+                continue
+            try:
+                if now_ts - os.path.getmtime(fp) > 600:
+                    _safe_rm(fp)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
     atomic_write_json(_media_index_path(cfg), idx_data)
 
 
@@ -1987,6 +2854,9 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
                 "version": BRIDGE_VERSION,
                 "model": model,
                 "llm_ready": bool(api_key),
+                "llm_status": get_llm_health_summary(cfg),
+                "compress_status": get_compress_status(cfg),
+                "recent_synced": get_recent_synced_chats(limit=4),
                 "mem0_online": mem0_ok,
                 "pending_mem0": pending_cnt,
                 "presets": {
@@ -1995,13 +2865,20 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
                 },
                 "config": cfg,
             })
+        elif parsed.path == "/api/recent_memory":
+            self._send_json({"ok": True, "items": get_recent_synced_chats(limit=8)})
+        elif parsed.path == "/api/compress/status":
+            cfg = load_config()
+            self._send_json({"ok": True, "compress": get_compress_status(cfg)})
         elif parsed.path == "/api/config":
             self._send_json({"ok": True, "config": load_config()})
         elif parsed.path == "/api/hotbrain":
             qs = urllib.parse.parse_qs(parsed.query)
             q = (qs.get("q") or [""])[0]
+            plat = (qs.get("platform") or [""])[0]
+            mode = (qs.get("mode") or ["auto"])[0]
             cfg = load_config()
-            self._send_json(build_hotbrain_package(cfg, extra_query=q))
+            self._send_json(build_hotbrain_package(cfg, extra_query=q, platform=plat, mode=mode))
         elif parsed.path == "/api/live_transcript":
             qs = urllib.parse.parse_qs(parsed.query)
             src = (qs.get("source") or ["c_end"])[0].strip().lower()
@@ -2117,7 +2994,37 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/api/config":
             cfg = save_config(body)
-            self._send_json({"ok": True, "config": cfg})
+            self._send_json({"ok": True, "config": cfg, "llm_status": get_llm_health_summary(cfg), "compress_status": get_compress_status(cfg)})
+            return
+
+        if parsed.path == "/api/compress/run":
+            cfg = load_config()
+            res, code = run_memory_compression(cfg, force=bool(body.get("force")), reason="api")
+            self._send_json(res, code)
+            return
+
+        if parsed.path == "/api/llm/models":
+            cfg = load_config()
+            res, code = fetch_provider_models(
+                cfg,
+                body.get("base_url") or "",
+                body.get("api_key") or "",
+                use_env=bool(body.get("use_env")),
+            )
+            self._send_json(res, code)
+            return
+
+        if parsed.path == "/api/llm/test":
+            cfg = load_config()
+            res, code = test_provider_connection(
+                cfg,
+                body.get("base_url") or "",
+                body.get("api_key") or "",
+                body.get("model") or "",
+                name=body.get("name") or "",
+                use_env=bool(body.get("use_env")),
+            )
+            self._send_json(res, code)
             return
 
         if parsed.path == "/api/media/import_url":
@@ -2303,6 +3210,8 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
 
                 # 5. Sync distilled facts into Mem0 star-map (:8766)
                 mem0_res = sync_to_mem0(cfg, platform, now_str, summary, saved_paths, archive_path)
+                # 6. Auto-check compression threshold in background
+                maybe_auto_compress_async(cfg, reason="post_pack")
             else:
                 summary = None
                 llm_status = "throttled_verbatim_saved"

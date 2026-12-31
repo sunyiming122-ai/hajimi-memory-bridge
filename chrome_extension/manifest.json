@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "哈基米记忆桥 · 打包 & 自动注入",
-  "version": "1.4.3",
-  "description": "静默全自动双向逐句记忆桥（C端 ↔ 反重力 T3 Code）+ 视频链接/本地MP4一键抽音并勾选填入聊天附件。",
+  "version": "1.7.0",
+  "description": "Chrome 常驻 AI 传送侧边栏 + 静默全自动双向逐句记忆桥（C端 ↔ 反重力 T3 Code）+ 视频链接/本地MP4一键抽音。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -12,39 +12,66 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "哈基米记忆桥 · 打包 & 注入",
-    "default_popup": "popup.html",
+    "default_title": "打开 / 收起 哈基米记忆桥侧边栏",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
   },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
   "permissions": [
     "activeTab",
+    "tabs",
+    "sidePanel",
     "scripting",
     "storage",
-    "downloads"
+    "downloads",
+    "favicon"
   ],
   "host_permissions": [
     "http://127.0.0.1:8769/*",
     "http://127.0.0.1:8766/*",
     "https://gemini.google.com/*",
+    "https://aistudio.google.com/*",
     "https://chatgpt.com/*",
     "https://chat.openai.com/*",
     "https://claude.ai/*",
     "https://www.doubao.com/*",
-    "https://chat.deepseek.com/*"
+    "https://chat.deepseek.com/*",
+    "https://www.kimi.com/*",
+    "https://kimi.com/*",
+    "https://kimi.moonshot.cn/*",
+    "https://www.qianwen.com/*",
+    "https://yuanbao.tencent.com/*",
+    "https://grok.com/*",
+    "https://chatglm.cn/*",
+    "https://yiyan.baidu.com/*",
+    "https://ernie.baidu.com/*",
+    "https://metaso.cn/*"
   ],
   "content_scripts": [
     {
       "matches": [
         "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
         "https://chatgpt.com/*",
         "https://chat.openai.com/*",
         "https://claude.ai/*",
         "https://www.doubao.com/*",
-        "https://chat.deepseek.com/*"
+        "https://chat.deepseek.com/*",
+        "https://www.kimi.com/*",
+        "https://kimi.com/*",
+        "https://kimi.moonshot.cn/*",
+        "https://www.qianwen.com/*",
+        "https://yuanbao.tencent.com/*",
+        "https://grok.com/*",
+        "https://chatglm.cn/*",
+        "https://yiyan.baidu.com/*",
+        "https://ernie.baidu.com/*",
+        "https://metaso.cn/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

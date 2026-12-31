@@ -2,6 +2,7 @@
 .env
 config.json
 sync_state.json
+compress_state.json
 pending_mem0.json
 diary_backups/
 data/

@@ -2,7 +2,7 @@
 // Supports: Gemini, ChatGPT, Claude, Doubao, DeepSeek (with graceful fallback)
 
 (() => {
-  const BRIDGE_SCRIPT_VER = '1.4.0';
+  const BRIDGE_SCRIPT_VER = '1.5.0';
   if (window.__HAJIMI_C_BRIDGE_VER === BRIDGE_SCRIPT_VER) return;
   window.__HAJIMI_C_BRIDGE_VER = BRIDGE_SCRIPT_VER;
   window.__HAJIMI_C_BRIDGE_LOADED = true;
@@ -10,10 +10,18 @@
   function detectPlatform() {
     const h = location.hostname.toLowerCase();
     if (h.includes('gemini.google.com')) return 'gemini';
+    if (h.includes('aistudio.google.com')) return 'aistudio';
     if (h.includes('chatgpt.com') || h.includes('openai.com')) return 'chatgpt';
     if (h.includes('claude.ai')) return 'claude';
     if (h.includes('doubao.com')) return 'doubao';
     if (h.includes('deepseek.com')) return 'deepseek';
+    if (h.includes('kimi.com') || h.includes('kimi.moonshot.cn')) return 'kimi';
+    if (h.includes('qianwen.com')) return 'qianwen';
+    if (h.includes('yuanbao.tencent.com')) return 'yuanbao';
+    if (h.includes('grok.com')) return 'grok';
+    if (h.includes('chatglm.cn')) return 'chatglm';
+    if (h.includes('yiyan.baidu.com') || h.includes('ernie.baidu.com')) return 'yiyan';
+    if (h.includes('metaso.cn')) return 'metaso';
     return 'web';
   }
 
@@ -22,6 +30,9 @@
     if (platform === 'gemini') {
       const m = p.match(/\/app\/([a-zA-Z0-9_-]+)/) || p.match(/\/gem\/[^/]+\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
+    } else if (platform === 'aistudio') {
+      const m = p.match(/\/prompts\/([a-zA-Z0-9_-]+)/) || p.match(/\/app\/prompts\/([a-zA-Z0-9_-]+)/);
+      if (m && m[1] !== 'new_chat') return m[1];
     } else if (platform === 'chatgpt') {
       const m = p.match(/\/c\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
@@ -34,6 +45,27 @@
     } else if (platform === 'deepseek') {
       const m = p.match(/\/a\/chat\/s\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
+    } else if (platform === 'kimi') {
+      const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'qianwen') {
+      const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'yuanbao') {
+      const m = p.match(/\/chat\/[^/]+\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'grok') {
+      const m = p.match(/\/c\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'chatglm') {
+      const m = p.match(/\/main\/[^/]+\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'yiyan') {
+      const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'metaso') {
+      const m = p.match(/\/search\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
     }
     return 'page_' + btoa(unescape(encodeURIComponent((location.pathname + '_' + document.title).slice(0, 48)))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
   }
@@ -41,10 +73,18 @@
   function isBlankChatUrl(platform) {
     const p = (location.pathname || '/').replace(/\/+$/, '') || '/';
     if (platform === 'gemini') return p === '/app' || p === '/' || /^\/u\/\d+\/app$/.test(p);
+    if (platform === 'aistudio') return p === '/' || p === '/prompts/new_chat' || p === '/app/prompts/new_chat';
     if (platform === 'chatgpt') return p === '/' || p === '/new';
     if (platform === 'claude') return p === '/' || p === '/new';
     if (platform === 'doubao') return p === '/chat' || p === '/';
     if (platform === 'deepseek') return p === '/' || p === '/a/chat';
+    if (platform === 'kimi') return p === '/' || p === '/chat';
+    if (platform === 'qianwen') return p === '/' || p === '/chat';
+    if (platform === 'yuanbao') return p === '/' || p === '/chat';
+    if (platform === 'grok') return p === '/';
+    if (platform === 'chatglm') return p === '/' || p === '/main/alltoolsdetail';
+    if (platform === 'yiyan') return p === '/';
+    if (platform === 'metaso') return p === '/';
     return false;
   }
 
@@ -54,7 +94,7 @@
     // Strip UI buttons, icons, hidden thinking panels & screen-reader duplicates.
     // NOTE: Do NOT strip [aria-hidden="true"] globally — Gemini renders visible user
     // <p class="query-text-line" aria-hidden="true"> paired with .cdk-visually-hidden!
-    clone.querySelectorAll('button, mat-icon, svg, script, style, model-thoughts, .thought-container, .cdk-visually-hidden, .screen-reader-user-query-label, [data-test-id="thought-section"]').forEach((el) => el.remove());
+    clone.querySelectorAll('button, mat-icon, svg, script, style, model-thoughts, ms-thought-chunk, .thought-container, .thought-panel, .think-container, .thinking-container, .segment-think, [class*="think-content"], [class*="thought-content"], .turn-role-label, .cdk-visually-hidden, .screen-reader-user-query-label, [data-test-id="thought-section"]').forEach((el) => el.remove());
     clone.querySelectorAll('pre').forEach((pre) => {
       const codeEl = pre.querySelector('code');
       const raw = (codeEl ? codeEl.innerText : pre.innerText) || pre.textContent || '';
@@ -151,6 +191,31 @@
         return turns;
       }
     }
+    if (platform === 'aistudio') {
+      const turnsEl = document.querySelectorAll('ms-chat-turn');
+      if (turnsEl.length > 0) {
+        turnsEl.forEach((n) => {
+          const cont = n.querySelector('.chat-turn-container, [data-turn-role]') || n;
+          const roleAttr = (cont.getAttribute('data-turn-role') || '').toLowerCase();
+          const cls = (cont.className || '').toString().toLowerCase();
+          const isUser = roleAttr === 'user' || cls.includes('user') || Boolean(n.querySelector('.user-prompt-container, [data-turn-role="User"]'));
+          const isModel = roleAttr === 'model' || cls.includes('model') || Boolean(n.querySelector('.model-prompt-container, [data-turn-role="Model"]'));
+          if (!isUser && !isModel) return;
+          const inner = n.querySelector('.turn-content, .user-prompt-container, .model-prompt-container, ms-cmark-node') || cont;
+          turns.push({ role: isUser ? 'user' : 'assistant', node: inner, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+      const roleNodes = document.querySelectorAll('[data-turn-role]');
+      if (roleNodes.length > 0) {
+        roleNodes.forEach((n) => {
+          const r = (n.getAttribute('data-turn-role') || '').toLowerCase() === 'user' ? 'user' : 'assistant';
+          const inner = n.querySelector('.turn-content, ms-cmark-node') || n;
+          turns.push({ role: r, node: inner, mediaNode: n });
+        });
+        return turns;
+      }
+    }
     if (platform === 'chatgpt') {
       const nodes = document.querySelectorAll('[data-message-author-role]');
       if (nodes.length > 0) {
@@ -191,12 +256,64 @@
         return turns;
       }
     }
-    const generic = document.querySelectorAll('article, [role="listitem"], .message, .chat-message');
-    generic.forEach((n, idx) => {
+    if (platform === 'kimi') {
+      const items = document.querySelectorAll('.chat-content-item, .segment-user, .segment-assistant');
+      if (items.length > 0) {
+        const filtered = Array.from(items).filter((el) => !el.parentElement || !el.parentElement.closest('.chat-content-item'));
+        filtered.forEach((n) => {
+          const cls = (n.className || '').toString().toLowerCase();
+          const isUser = cls.includes('user') || Boolean(n.querySelector('.segment-user, .user-content, .chat-content-item-user'));
+          const inner = isUser
+            ? (n.querySelector('.user-content, .segment-content-box, .segment-content') || n)
+            : (n.querySelector('.markdown-container, .markdown, .segment-content-box, .segment-content') || n);
+          turns.push({ role: isUser ? 'user' : 'assistant', node: inner, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    if (platform === 'yuanbao') {
+      const items = document.querySelectorAll('.agent-chat__list__item, [class*="agent-chat__bubble"]');
+      if (items.length > 0) {
+        const filtered = Array.from(items).filter((el) => !el.parentElement || !el.parentElement.closest('.agent-chat__list__item'));
+        filtered.forEach((n) => {
+          const cls = (n.className || '').toString().toLowerCase();
+          const isUser = cls.includes('human') || cls.includes('user') || Boolean(n.querySelector('[class*="human"], [class*="user"]'));
+          const inner = n.querySelector('.hyc-content-md, .markdown, [class*="content-text"], [class*="bubble__content"]') || n;
+          turns.push({ role: isUser ? 'user' : 'assistant', node: inner, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    if (platform === 'qianwen') {
+      const items = document.querySelectorAll('[class*="questionItem"], [class*="answerItem"]');
+      if (items.length > 0) {
+        items.forEach((n) => {
+          const cls = (n.className || '').toString().toLowerCase();
+          const isUser = cls.includes('question');
+          const inner = n.querySelector('.tongyi-markdown, .markdown, [class*="content"]') || n;
+          turns.push({ role: isUser ? 'user' : 'assistant', node: inner, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    if (platform === 'grok') {
+      const items = document.querySelectorAll('.message-bubble, [data-testid*="message"]');
+      if (items.length > 0) {
+        items.forEach((n, idx) => {
+          const cls = ((n.className || '') + ' ' + (n.parentElement ? n.parentElement.className || '' : '')).toLowerCase();
+          const isUser = cls.includes('items-end') || cls.includes('justify-end') || cls.includes('user') || (idx % 2 === 0 && !cls.includes('assistant'));
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    const generic = Array.from(document.querySelectorAll('article, [role="listitem"], .message, .chat-message, [class*="chat-item"], [class*="message-item"], [class*="dialogue-item"]'));
+    const topGeneric = generic.filter((el) => !generic.some((other) => other !== el && other.contains(el)));
+    topGeneric.forEach((n, idx) => {
       const cls = (n.className || '').toString().toLowerCase();
-      const role = cls.includes('user') || cls.includes('human') || cls.includes('send')
+      const role = cls.includes('user') || cls.includes('human') || cls.includes('send') || cls.includes('question')
         ? 'user'
-        : (cls.includes('assistant') || cls.includes('model') || cls.includes('bot') ? 'assistant' : (idx % 2 === 0 ? 'user' : 'assistant'));
+        : (cls.includes('assistant') || cls.includes('model') || cls.includes('bot') || cls.includes('answer') ? 'assistant' : (idx % 2 === 0 ? 'user' : 'assistant'));
       turns.push({ role, node: n, mediaNode: n });
     });
     return turns;
@@ -205,7 +322,7 @@
   async function extractConversation(includeImageData = false) {
     const platform = detectPlatform();
     const chatId = extractChatId(platform);
-    const rawTitle = (document.title || '').replace(/\s*[-–|]\s*(Google\s*)?(Gemini|ChatGPT|Claude|豆包|DeepSeek).*$/i, '').trim();
+    const rawTitle = (document.title || '').replace(/\s*[-–|]\s*(Google\s*)?(AI\s*Studio|Gemini|ChatGPT|Claude|豆包|DeepSeek|Kimi|千问|腾讯元宝|元宝|Grok|智谱清言|文心一言|秘塔AI搜索|秘塔搜索).*$/i, '').trim();
     const turnNodes = collectTurnNodes(platform);
     const messages = [];
     for (const item of turnNodes) {
@@ -240,6 +357,9 @@
     const selectors = [
       'rich-textarea .ql-editor[contenteditable="true"]',
       'div.ql-editor[contenteditable="true"]',
+      'ms-autosize-textarea textarea',
+      'textarea[aria-label*="Prompt"]',
+      'textarea[aria-label*="Type something"]',
       '#prompt-textarea',
       'div.ProseMirror[contenteditable="true"]',
       'textarea[data-testid="chat_input_input"]',
@@ -554,7 +674,7 @@
 
     autoInjectInFlight = true;
     try {
-      const resp = await chrome.runtime.sendMessage({ type: 'BG_FETCH_HOTBRAIN', autoCheckOnly: true });
+      const resp = await chrome.runtime.sendMessage({ type: 'BG_FETCH_HOTBRAIN', autoCheckOnly: true, platform });
       if (resp && resp.ok && resp.hotbrain) {
         // Re-check blank right before attaching
         if (collectTurnNodes(platform).length === 0 && getEditorText(findChatEditor()).length === 0) {
@@ -594,7 +714,7 @@
 
   function quickDomSignature() {
     const platform = detectPlatform();
-    if (platform === 'web' || isBlankChatUrl(platform)) return '';
+    if (platform === 'web') return '';
     const turns = collectTurnNodes(platform);
     if (!turns.length) return '';
     const last = turns[turns.length - 1];
@@ -606,7 +726,7 @@
   async function runSilentAutoPack(force = false) {
     if (autoPackInFlight) return;
     const platform = detectPlatform();
-    if (platform === 'web' || isBlankChatUrl(platform)) return;
+    if (platform === 'web') return;
     const sig = quickDomSignature();
     if (!sig) return;
     if (sig !== lastSeenSig) {

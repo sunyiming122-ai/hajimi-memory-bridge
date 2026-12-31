@@ -2,6 +2,15 @@ const BRIDGE_URL = 'http://127.0.0.1:8769';
 
 const dotEl = document.getElementById('bridge-dot');
 const mem0Pill = document.getElementById('mem0-pill');
+const healthChip = document.getElementById('health-chip');
+const tabMemory = document.getElementById('tab-memory');
+const tabMedia = document.getElementById('tab-media');
+const tabConfig = document.getElementById('tab-config');
+const paneMemory = document.getElementById('pane-memory');
+const paneMedia = document.getElementById('pane-media');
+const paneConfig = document.getElementById('pane-config');
+const mediaTabBadge = document.getElementById('media-tab-badge');
+const cfgTabBadge = document.getElementById('cfg-tab-badge');
 const platformTag = document.getElementById('platform-tag');
 const titleEl = document.getElementById('chat-title');
 const metaEl = document.getElementById('chat-meta');
@@ -12,8 +21,49 @@ const injectLabel = document.getElementById('inject-label');
 const btnRecall = document.getElementById('btn-recall');
 const recallInput = document.getElementById('recall-input');
 const resultBox = document.getElementById('result-box');
-const btnGear = document.getElementById('btn-gear');
-const settingsPanel = document.getElementById('settings-panel');
+
+const apiDot = document.getElementById('api-dot');
+const apiStatusTitle = document.getElementById('api-status-title');
+const apiStatusSub = document.getElementById('api-status-sub');
+const apiStatusJump = document.getElementById('api-status-jump');
+const btnQuickTestApi = document.getElementById('btn-quick-test-api');
+const recentFeed = document.getElementById('recent-feed');
+const btnRefreshRecent = document.getElementById('btn-refresh-recent');
+const homeCompressHint = document.getElementById('home-compress-hint');
+
+const cfgCompressEnabled = document.getElementById('cfg-compress-enabled');
+const cfgCompressVal = document.getElementById('cfg-compress-val');
+const cfgCompressUnit = document.getElementById('cfg-compress-unit');
+const compressWarnTip = document.getElementById('compress-warn-tip');
+const btnCompressSave = document.getElementById('btn-compress-save');
+const btnCompressNow = document.getElementById('btn-compress-now');
+const compressMeterText = document.getElementById('compress-meter-text');
+const compressDigestText = document.getElementById('compress-digest-text');
+const compressSourceText = document.getElementById('compress-source-text');
+const compressBarFill = document.getElementById('compress-bar-fill');
+const cfgCompressUrl = document.getElementById('cfg-compress-url');
+const cfgCompressKey = document.getElementById('cfg-compress-key');
+const btnCompressKeyEye = document.getElementById('btn-compress-key-eye');
+const cfgCompressModel = document.getElementById('cfg-compress-model');
+const btnCompressPickModel = document.getElementById('btn-compress-pick-model');
+const compressLastInfo = document.getElementById('compress-last-info');
+
+const envFallbackBanner = document.getElementById('env-fallback-banner');
+const envFallbackSub = document.getElementById('env-fallback-sub');
+const btnEnvPickModel = document.getElementById('btn-env-pick-model');
+const btnEnvTest = document.getElementById('btn-env-test');
+const providerListEl = document.getElementById('provider-list');
+const btnAddProvider = document.getElementById('btn-add-provider');
+
+const modelPickerModal = document.getElementById('model-picker-modal');
+const modelPickerSub = document.getElementById('model-picker-sub');
+const modelPickerSearch = document.getElementById('model-picker-search');
+const modelPickerErr = document.getElementById('model-picker-err');
+const modelPickerList = document.getElementById('model-picker-list');
+const modelPickerCount = document.getElementById('model-picker-count');
+const btnModelPickerRefresh = document.getElementById('btn-model-picker-refresh');
+const btnModelPickerCancel = document.getElementById('btn-model-picker-cancel');
+const btnModelPickerApply = document.getElementById('btn-model-picker-apply');
 
 const cfgDiary = document.getElementById('cfg-diary');
 const cfgModel = document.getElementById('cfg-model');
@@ -50,6 +100,68 @@ const mediaMetaLine = document.getElementById('media-meta-line');
 const mediaMetaTitle = document.getElementById('media-meta-title');
 const btnMediaClear = document.getElementById('btn-media-clear');
 
+const portalSection = document.getElementById('portal-section');
+const btnPortalToggle = document.getElementById('btn-portal-toggle');
+const portalGrid = document.getElementById('portal-grid');
+const syncLivePill = document.getElementById('sync-live-pill');
+const syncLiveText = document.getElementById('sync-live-text');
+const portalModal = document.getElementById('portal-add-modal');
+const portalNameInput = document.getElementById('portal-name-input');
+const portalUrlInput = document.getElementById('portal-url-input');
+const portalModalErr = document.getElementById('portal-modal-err');
+const btnPortalFillCur = document.getElementById('btn-portal-fill-cur');
+const btnPortalReset = document.getElementById('btn-portal-reset');
+const btnPortalCancel = document.getElementById('btn-portal-cancel');
+const btnPortalSave = document.getElementById('btn-portal-save');
+
+const PORTAL_STORAGE_KEY = 'hajimi_ai_portals_v2';
+const PORTAL_LEGACY_KEY = 'hajimi_ai_portals_v1';
+const PORTAL_OPEN_KEY = 'hajimi_portal_rail_open_v1';
+
+const DEFAULT_AI_PORTALS = [
+  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', builtin: 'gemini' },
+  { id: 'aistudio', name: 'AI Studio', url: 'https://aistudio.google.com/', builtin: 'aistudio' },
+  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/', builtin: 'chatgpt' },
+  { id: 'claude', name: 'Claude', url: 'https://claude.ai/new', builtin: 'claude' },
+  { id: 'grok', name: 'Grok', url: 'https://grok.com/', builtin: 'grok' },
+  { id: 'deepseek', name: 'DeepSeek', url: 'https://chat.deepseek.com/', builtin: 'deepseek' },
+  { id: 'doubao', name: '豆包', url: 'https://www.doubao.com/chat/', builtin: 'doubao' },
+  { id: 'kimi', name: 'Kimi', url: 'https://www.kimi.com/', builtin: 'kimi' },
+  { id: 'qianwen', name: '千问', url: 'https://www.qianwen.com/', builtin: 'qianwen' },
+  { id: 'yuanbao', name: '元宝', url: 'https://yuanbao.tencent.com/', builtin: 'yuanbao' },
+  { id: 'chatglm', name: '智谱清言', url: 'https://chatglm.cn/', builtin: 'chatglm' },
+  { id: 'yiyan', name: '文心一言', url: 'https://yiyan.baidu.com/', builtin: 'yiyan' },
+  { id: 'metaso', name: '秘塔搜索', url: 'https://metaso.cn/', builtin: 'metaso' },
+];
+
+const BUILTIN_PORTAL_ICON_FILES = {
+  gemini: 'icons/portals/gemini.png',
+  aistudio: 'icons/portals/aistudio.png',
+  chatgpt: 'icons/portals/chatgpt.png',
+  claude: 'icons/portals/claude.png',
+  grok: 'icons/portals/grok.png',
+  deepseek: 'icons/portals/deepseek.png',
+  doubao: 'icons/portals/doubao.png',
+  kimi: 'icons/portals/kimi.png',
+  qianwen: 'icons/portals/qianwen.png',
+  yuanbao: 'icons/portals/yuanbao.png',
+  chatglm: 'icons/portals/chatglm.png',
+  yiyan: 'icons/portals/yiyan.png',
+  metaso: 'icons/portals/metaso.png',
+};
+
+const LETTER_GRADIENTS = [
+  'linear-gradient(135deg, #F472B6, #FB7185)',
+  'linear-gradient(135deg, #60A5FA, #6366F1)',
+  'linear-gradient(135deg, #34D399, #10B981)',
+  'linear-gradient(135deg, #FBBF24, #F97316)',
+  'linear-gradient(135deg, #A78BFA, #EC4899)',
+  'linear-gradient(135deg, #2DD4BF, #0EA5E9)',
+];
+
+let aiPortals = DEFAULT_AI_PORTALS.slice();
+let portalRailOpen = true;
+
 let bridgeOnline = false;
 let currentTab = null;
 let previewData = null;
@@ -60,14 +172,15 @@ let isMediaTaskRunning = false;
 let audioEl = null;
 let audioLoadedId = null;
 let audioSeeking = false;
-let selectedUid = 'hajimi_master';
+let selectedUid = 'default_user';
 let pathPresets = {
-  c_diary: 'D:\\hajimi\\AI（爱）猫猫\\C端记忆汇流.md',
-  master_diary: 'D:\\hajimi\\AI（爱）猫猫\\记忆总汇V2.txt',
+  c_diary: '',
+  master_diary: '',
 };
 
 function setSelectedUid(uid) {
-  selectedUid = uid === 'luna_master' ? 'luna_master' : 'hajimi_master';
+  const clean = String(uid || '').trim() || 'default_user';
+  selectedUid = clean;
   segBtns.forEach((b) => b.classList.toggle('active', b.dataset.uid === selectedUid));
 }
 segBtns.forEach((b) => b.addEventListener('click', () => setSelectedUid(b.dataset.uid)));
@@ -109,16 +222,485 @@ async function extractFromTab(tabId, includeImageData = false) {
   throw new Error('当前页面不是支持的 AI 对话页，或尚未加载出消息');
 }
 
-async function fetchHealthAndConfig() {
+let llmProviders = [];
+let latestLlmStatus = null;
+let modelPickerCtx = null; // { mode: 'provider'|'env', index: number, models: [], selected: '' }
+
+function renderApiStatusStrip(ls) {
+  latestLlmStatus = ls || null;
+  if (!apiDot || !apiStatusTitle || !apiStatusSub) return;
+  if (!bridgeOnline) {
+    apiDot.className = 'dot err';
+    apiStatusTitle.textContent = '本地记忆桥未启动';
+    apiStatusSub.textContent = '请先运行 启动记忆桥.bat (:8769)';
+    if (cfgTabBadge) cfgTabBadge.classList.add('show');
+    return;
+  }
+  if (!ls || ls.status === 'missing_key') {
+    apiDot.className = 'dot err';
+    apiStatusTitle.textContent = '未配置摘要 API Key（点此配置）';
+    apiStatusSub.textContent = '暂仅存逐句原话 · 填好中转站 Key 即自动摘要';
+    if (cfgTabBadge) cfgTabBadge.classList.add('show');
+    return;
+  }
+
+  let host = '';
+  try {
+    host = ls.active_base_url ? new URL(ls.active_base_url).hostname : (ls.env_host || '');
+  } catch (_) {}
+  const model = ls.active_model || '未选模型';
+  const cnt = ls.total_providers || 1;
+  const latTxt = ls.last_latency_ms ? ` · ${ls.last_latency_ms}ms` : '';
+
+  if (ls.status === 'failover') {
+    apiDot.className = 'dot warn';
+    apiStatusTitle.textContent = `防灾备线接管 · ${model}`;
+    apiStatusSub.textContent = `${ls.active_name || host}（主线异常已自动切换 · 共 ${cnt} 路）`;
+    if (cfgTabBadge) cfgTabBadge.classList.add('show');
+  } else if (ls.status === 'error') {
+    apiDot.className = 'dot err';
+    apiStatusTitle.textContent = `摘要 API 异常 · ${model}`;
+    apiStatusSub.textContent = ls.last_error || '点右侧测速或点此检查 Key';
+    if (cfgTabBadge) cfgTabBadge.classList.add('show');
+  } else if (ls.status === 'ok') {
+    apiDot.className = 'dot ok';
+    apiStatusTitle.textContent = `API 已联通${latTxt} · ${model}`;
+    apiStatusSub.textContent = `${host || ls.active_name} · ${cnt > 1 ? `已配 ${cnt} 条防灾线路` : '单线路 · 点此可加备用 Key'}`;
+    if (cfgTabBadge) cfgTabBadge.classList.remove('show');
+  } else {
+    apiDot.className = 'dot ok';
+    apiStatusTitle.textContent = `API 就绪 · ${model}`;
+    apiStatusSub.textContent = `${host || ls.active_name} · ${cnt > 1 ? `已配 ${cnt} 条防灾线路` : '点右侧测速验联通'}`;
+    if (cfgTabBadge) cfgTabBadge.classList.remove('show');
+  }
+}
+
+function renderRecentFeed(items) {
+  if (!recentFeed) return;
+  if (!Array.isArray(items) || !items.length) {
+    recentFeed.innerHTML = '<div class="recent-empty">暂无已存对话，聊完一句会自动出现在这里</div>';
+    return;
+  }
+  recentFeed.innerHTML = '';
+  items.slice(0, 4).forEach((it) => {
+    const row = document.createElement('div');
+    row.className = 'recent-item';
+    const ts = String(it.last_synced_at || '');
+    const shortTs = ts.length >= 16 ? ts.slice(5, 16) : ts;
+    row.title = `${it.title}\n平台：${it.platform} · 共 ${it.count} 句 · 同步于 ${ts}`;
+    row.innerHTML =
+      `<div class="recent-left">` +
+        `<span class="recent-plat">${escapeHtml(it.platform)}</span>` +
+        `<span class="recent-title">${escapeHtml(it.title)}</span>` +
+      `</div>` +
+      `<span class="recent-meta">${it.count}句 · ${escapeHtml(shortTs)}</span>`;
+    recentFeed.appendChild(row);
+  });
+}
+
+async function refreshRecentFeed() {
+  if (!bridgeOnline) return;
+  try {
+    const r = await fetch(`${BRIDGE_URL}/api/recent_memory`, { cache: 'no-store' });
+    const d = await r.json();
+    if (d && d.ok) renderRecentFeed(d.items || []);
+  } catch (_) {}
+}
+
+function renderEnvFallbackBanner(ls) {
+  if (!envFallbackBanner || !envFallbackSub) return;
+  if (ls && ls.has_env_fallback) {
+    envFallbackBanner.style.display = 'flex';
+    envFallbackSub.textContent = `${ls.env_host || '.env'} · ${ls.env_model || cfgModel.value || 'gpt-6-luna'}（自动作最终兜底）`;
+  } else {
+    envFallbackBanner.style.display = 'none';
+  }
+}
+
+async function persistLlmProviders(statusEl = null, quiet = false) {
+  if (!bridgeOnline) {
+    if (statusEl) {
+      statusEl.className = 'p-status show err';
+      statusEl.textContent = '✗ 本地记忆桥 (:8769) 未启动，无法保存';
+    }
+    return false;
+  }
+  const cleanProviders = llmProviders
+    .map((p, i) => ({
+      id: p.id || `p_${i + 1}`,
+      name: (p.name || `线路 ${i + 1}`).trim(),
+      base_url: (p.base_url || '').trim(),
+      api_key: (p.api_key || '').trim(),
+      model: (p.model || cfgModel.value.trim() || 'gpt-6-luna').trim(),
+      enabled: p.enabled !== false,
+    }))
+    .filter((p) => p.base_url || p.api_key);
+  try {
+    const r = await fetch(`${BRIDGE_URL}/api/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ llm_providers: cleanProviders }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error((d && d.error) || '保存失败');
+    if (d.llm_status) {
+      renderApiStatusStrip(d.llm_status);
+      renderEnvFallbackBanner(d.llm_status);
+    }
+    if (d.compress_status) renderCompressStatus(d.compress_status);
+    if (statusEl && !quiet) {
+      statusEl.className = 'p-status show ok';
+      statusEl.textContent = `✓ 已保存（当前共 ${cleanProviders.length} 条自定义线路）`;
+    }
+    return true;
+  } catch (e) {
+    if (statusEl) {
+      statusEl.className = 'p-status show err';
+      statusEl.textContent = `✗ 保存失败：${e.message || e}`;
+    }
+    return false;
+  }
+}
+
+function renderProviderCards() {
+  if (!providerListEl) return;
+  providerListEl.innerHTML = '';
+  if (!llmProviders.length) {
+    const hint = document.createElement('div');
+    hint.className = 'recent-empty';
+    hint.textContent = '还没添加自定义线路，点下方「+ 添加中转站 / 备用防灾 Key」即可配多路容灾。';
+    providerListEl.appendChild(hint);
+    return;
+  }
+
+  llmProviders.forEach((prov, idx) => {
+    const card = document.createElement('div');
+    card.className = 'provider-card';
+    const rankTxt = idx === 0 ? '#1 主线路' : `#${idx + 1} 备用防灾`;
+    const rankCls = idx === 0 ? 'provider-rank primary' : 'provider-rank';
+
+    card.innerHTML =
+      `<div class="provider-head">` +
+        `<div class="provider-badge-row">` +
+          `<span class="${rankCls}">${rankTxt}</span>` +
+          `<input type="text" class="provider-name-inp" value="${escapeHtml(prov.name || '')}" placeholder="线路名称（如 晓阳主站）" />` +
+        `</div>` +
+        `<div class="provider-tools">` +
+          `<button type="button" class="mini-btn act-save" style="height:24px;padding:0 8px;background:var(--accent-btn);color:#F3F4F8;border-color:rgba(255,255,255,0.14)" title="保存此线路配置">保存</button>` +
+          `<button type="button" class="tiny-icon-btn act-up" title="上移优先级" ${idx === 0 ? 'disabled' : ''}>↑</button>` +
+          `<button type="button" class="tiny-icon-btn act-down" title="下移优先级" ${idx === llmProviders.length - 1 ? 'disabled' : ''}>↓</button>` +
+          `<button type="button" class="tiny-icon-btn danger act-del" title="删除此线路">×</button>` +
+        `</div>` +
+      `</div>` +
+      `<div class="p-field">` +
+        `<span class="p-label">API 请求地址</span>` +
+        `<input type="text" class="p-input inp-url" value="${escapeHtml(prov.base_url || '')}" placeholder="https://xyang.cc" />` +
+      `</div>` +
+      `<div class="p-field">` +
+        `<span class="p-label">API Key</span>` +
+        `<div class="p-input-row">` +
+          `<input type="password" class="p-input inp-key" value="${escapeHtml(prov.api_key || '')}" placeholder="sk-..." />` +
+          `<button type="button" class="p-btn act-eye" title="显示 / 隐藏 Key">显隐</button>` +
+        `</div>` +
+      `</div>` +
+      `<div class="p-field">` +
+        `<span class="p-label">摘要模型</span>` +
+        `<div class="p-input-row">` +
+          `<input type="text" class="p-input inp-model" value="${escapeHtml(prov.model || '')}" placeholder="gpt-6-luna" />` +
+          `<button type="button" class="p-btn act-models">获取模型列表</button>` +
+          `<button type="button" class="p-btn act-test">测速</button>` +
+        `</div>` +
+      `</div>` +
+      `<div class="p-status"></div>`;
+
+    const nameInp = card.querySelector('.provider-name-inp');
+    const urlInp = card.querySelector('.inp-url');
+    const keyInp = card.querySelector('.inp-key');
+    const modelInp = card.querySelector('.inp-model');
+    const statusEl = card.querySelector('.p-status');
+    const btnSave = card.querySelector('.act-save');
+
+    nameInp.addEventListener('input', () => { llmProviders[idx].name = nameInp.value; });
+    urlInp.addEventListener('input', () => { llmProviders[idx].base_url = urlInp.value.trim(); });
+    keyInp.addEventListener('input', () => { llmProviders[idx].api_key = keyInp.value.trim(); });
+    modelInp.addEventListener('input', () => { llmProviders[idx].model = modelInp.value.trim(); });
+
+    const onEnterSave = (e) => {
+      if (e.key === 'Enter') btnSave.click();
+    };
+    [nameInp, urlInp, keyInp, modelInp].forEach((el) => el.addEventListener('keydown', onEnterSave));
+
+    btnSave.addEventListener('click', async () => {
+      btnSave.disabled = true;
+      btnSave.textContent = '存中';
+      await persistLlmProviders(statusEl, false);
+      btnSave.disabled = false;
+      btnSave.textContent = '保存';
+    });
+
+    card.querySelector('.act-eye').addEventListener('click', () => {
+      keyInp.type = keyInp.type === 'password' ? 'text' : 'password';
+    });
+    card.querySelector('.act-up').addEventListener('click', async () => {
+      if (idx <= 0) return;
+      const tmp = llmProviders[idx - 1];
+      llmProviders[idx - 1] = llmProviders[idx];
+      llmProviders[idx] = tmp;
+      renderProviderCards();
+      await persistLlmProviders(null, true);
+    });
+    card.querySelector('.act-down').addEventListener('click', async () => {
+      if (idx >= llmProviders.length - 1) return;
+      const tmp = llmProviders[idx + 1];
+      llmProviders[idx + 1] = llmProviders[idx];
+      llmProviders[idx] = tmp;
+      renderProviderCards();
+      await persistLlmProviders(null, true);
+    });
+    card.querySelector('.act-del').addEventListener('click', async () => {
+      llmProviders.splice(idx, 1);
+      renderProviderCards();
+      await persistLlmProviders(null, true);
+    });
+    card.querySelector('.act-models').addEventListener('click', () => {
+      openModelPicker({
+        mode: 'provider',
+        index: idx,
+        base_url: llmProviders[idx].base_url,
+        api_key: llmProviders[idx].api_key,
+        selected: llmProviders[idx].model || '',
+        use_env: false,
+      });
+    });
+    const btnTest = card.querySelector('.act-test');
+    btnTest.addEventListener('click', async () => {
+      btnTest.disabled = true;
+      btnTest.textContent = '测速中';
+      statusEl.className = 'p-status show';
+      statusEl.textContent = '正在请求测试接口...';
+      try {
+        const r = await fetch(`${BRIDGE_URL}/api/llm/test`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            base_url: llmProviders[idx].base_url,
+            api_key: llmProviders[idx].api_key,
+            model: llmProviders[idx].model,
+            name: llmProviders[idx].name || `线路 ${idx + 1}`,
+          }),
+        });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          await persistLlmProviders(null, true);
+          statusEl.className = 'p-status show ok';
+          statusEl.textContent = `✓ 已联通并自动保存 · ${d.elapsed_ms}ms · ${d.model}`;
+          await fetchHealthAndConfig(true);
+        } else {
+          statusEl.className = 'p-status show err';
+          statusEl.textContent = `✗ 失败：${d.error || '连接异常'}`;
+        }
+      } catch (e) {
+        statusEl.className = 'p-status show err';
+        statusEl.textContent = `✗ 测速异常：${e.message || e}`;
+      } finally {
+        btnTest.disabled = false;
+        btnTest.textContent = '测速';
+      }
+    });
+
+    providerListEl.appendChild(card);
+  });
+}
+
+function renderModelPickerList() {
+  if (!modelPickerList || !modelPickerCtx) return;
+  const kw = (modelPickerSearch.value || '').trim().toLowerCase();
+  const all = modelPickerCtx.models || [];
+  const filtered = kw ? all.filter((m) => m.toLowerCase().includes(kw)) : all;
+  modelPickerCount.textContent = `共 ${filtered.length} / ${all.length} 个模型`;
+  modelPickerList.innerHTML = '';
+  if (!filtered.length) {
+    modelPickerList.innerHTML = '<div class="recent-empty">没有匹配到模型名称</div>';
+    return;
+  }
+  filtered.forEach((m) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'model-row' + (modelPickerCtx.selected === m ? ' selected' : '');
+    row.innerHTML = `<span class="model-row-check">✓</span><span class="model-row-name">${escapeHtml(m)}</span>`;
+    row.addEventListener('click', () => {
+      modelPickerCtx.selected = m;
+      renderModelPickerList();
+    });
+    row.addEventListener('dblclick', () => {
+      modelPickerCtx.selected = m;
+      applyModelPickerSelection();
+    });
+    modelPickerList.appendChild(row);
+  });
+}
+
+async function loadModelsForPicker() {
+  if (!modelPickerCtx) return;
+  modelPickerErr.classList.remove('show');
+  modelPickerErr.textContent = '';
+  modelPickerList.innerHTML = '<div class="recent-empty">正在从中转站拉取模型列表...</div>';
+  modelPickerCount.textContent = '';
+  try {
+    const r = await fetch(`${BRIDGE_URL}/api/llm/models`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        base_url: modelPickerCtx.base_url || '',
+        api_key: modelPickerCtx.api_key || '',
+        use_env: Boolean(modelPickerCtx.use_env),
+      }),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || '拉取失败');
+    modelPickerCtx.models = d.models || [];
+    modelPickerSub.textContent = `拉取成功 (${d.elapsed_ms}ms) · 点选后按「应用」`;
+    renderModelPickerList();
+  } catch (e) {
+    modelPickerList.innerHTML = '';
+    modelPickerErr.textContent = String(e.message || e);
+    modelPickerErr.classList.add('show');
+  }
+}
+
+function openModelPicker(ctx) {
+  if (!bridgeOnline) {
+    showResult('请先启动本地记忆桥 :8769 再拉取模型列表', 'warn');
+    return;
+  }
+  modelPickerCtx = Object.assign({ models: [], selected: '' }, ctx);
+  modelPickerSearch.value = '';
+  modelPickerSub.textContent = '正在拉取可用模型...';
+  modelPickerModal.classList.add('open');
+  setTimeout(() => modelPickerSearch.focus(), 20);
+  loadModelsForPicker();
+}
+
+function closeModelPicker() {
+  if (modelPickerModal) modelPickerModal.classList.remove('open');
+  modelPickerCtx = null;
+}
+
+function updateCompressWarnTip() {
+  if (!compressWarnTip) return;
+  const enabled = cfgCompressEnabled ? cfgCompressEnabled.checked : true;
+  if (!enabled) {
+    compressWarnTip.className = 'compress-warn-tip show';
+    compressWarnTip.textContent = '⚠️ 已关闭自动压缩：长期聊天会让日记和热脑包越滚越大，Token 额度消耗会越来越快、回复变慢，建议保持开启。';
+    return;
+  }
+  const val = parseFloat((cfgCompressVal && cfgCompressVal.value) || '60') || 60;
+  const unit = (cfgCompressUnit && cfgCompressUnit.value === 'MB') ? 'MB' : 'KB';
+  const totalKb = unit === 'MB' ? val * 1024 : val;
+  if (totalKb >= 1024) {
+    compressWarnTip.className = 'compress-warn-tip show danger';
+    compressWarnTip.textContent = `🚨 阈值已达 ${val} ${unit}（超 1 MB）：不压缩会让单次记忆包极其庞大，不仅会极速烧光模型额度、回复变卡，大多数免费 C 端网页还会直接截断或拒收文件！强烈建议设在 50~150 KB。`;
+  } else if (totalKb >= 200) {
+    compressWarnTip.className = 'compress-warn-tip show';
+    compressWarnTip.textContent = `⚠️ 阈值已达 ${val} ${unit}（≥ 200 KB）：超过 200 KB 还不压缩，每次开新对话的额度消耗会明显加快、思考变慢，小上下文免费模型还可能装不下或漏记细节。建议日常设在 50~150 KB。`;
+  } else {
+    compressWarnTip.className = 'compress-warn-tip';
+    compressWarnTip.textContent = '';
+  }
+}
+
+function renderCompressStatus(cs) {
+  if (!cs) return;
+  const threshTxt = `${cs.threshold_value} ${cs.threshold_unit}`;
+  const pct = Math.max(0, Math.min(100, Number(cs.usage_pct || 0)));
+  if (compressBarFill) {
+    compressBarFill.style.width = `${pct}%`;
+    compressBarFill.classList.toggle('warn', pct >= 85 || Boolean(cs.needs_compress));
+  }
+  if (compressMeterText) {
+    if (Array.isArray(cs.pending_days) && cs.pending_days.length) {
+      const parts = [];
+      if (cs.pending_c_end_kb > 0) parts.push(`C端 ${cs.pending_c_end_kb} KB`);
+      if (cs.pending_agy_kb > 0) parts.push(`反重力 ${cs.pending_agy_kb} KB`);
+      const detail = parts.length ? parts.join(' + ') : `${cs.pending_days_kb} KB`;
+      compressMeterText.textContent = `待压 ${cs.pending_days.length} 天（${detail}） / 阈值 ${threshTxt}`;
+    } else {
+      compressMeterText.textContent = `${cs.diary_name || 'C端汇流'} ${cs.diary_kb} KB / 阈值 ${threshTxt}`;
+    }
+  }
+  if (compressDigestText) {
+    compressDigestText.textContent = `输出 ${cs.digest_kb} KB`;
+  }
+  if (compressSourceText) {
+    const dName = cs.diary_name || 'C端记忆汇流.md';
+    const oName = cs.digest_name || '记忆滚动摘要.md';
+    compressSourceText.textContent = `监控：C端 & 反重力逐句 .md + ${dName} → 压缩写入 ${oName}`;
+  }
+  if (homeCompressHint) {
+    if (cs.running) {
+      homeCompressHint.textContent = '压缩中...';
+    } else if (Array.isArray(cs.pending_days) && cs.pending_days.length > 0) {
+      homeCompressHint.textContent = `待压 ${cs.pending_days.length} 天 · 阈值 ${threshTxt}`;
+    } else {
+      homeCompressHint.textContent = `摘要 ${cs.digest_kb} KB · 阈值 ${threshTxt}`;
+    }
+  }
+  if (compressLastInfo) {
+    if (cs.last_error) {
+      compressLastInfo.className = 'p-status show err';
+      compressLastInfo.textContent = `上次压缩失败：${cs.last_error}`;
+    } else if (cs.last_run_at) {
+      compressLastInfo.className = 'p-status show ok';
+      compressLastInfo.textContent = `✓ 最近压缩 ${cs.last_run_at} · ${cs.last_summary || '完成'}`;
+    } else {
+      compressLastInfo.className = 'p-status show';
+      compressLastInfo.textContent = `压缩模型：${cs.active_model || '自动复用'} · 达到 ${threshTxt} 自动触发`;
+    }
+  }
+}
+
+async function applyModelPickerSelection() {
+  if (!modelPickerCtx || !modelPickerCtx.selected) {
+    closeModelPicker();
+    return;
+  }
+  const mode = modelPickerCtx.mode;
+  const idx = modelPickerCtx.index;
+  const sel = modelPickerCtx.selected;
+  closeModelPicker();
+  if (mode === 'provider' && llmProviders[idx]) {
+    llmProviders[idx].model = sel;
+    renderProviderCards();
+    await persistLlmProviders(null, true);
+  } else if (mode === 'env') {
+    cfgModel.value = sel;
+    try {
+      await fetch(`${BRIDGE_URL}/api/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ llm_model: sel }),
+      });
+      await fetchHealthAndConfig(true);
+    } catch (_) {}
+  } else if (mode === 'compress' && cfgCompressModel) {
+    cfgCompressModel.value = sel;
+    await saveCompressConfigOnly();
+  }
+}
+
+async function fetchHealthAndConfig(preserveProviders = false) {
   try {
     const r = await fetch(`${BRIDGE_URL}/api/health`, { cache: 'no-store' });
     if (!r.ok) throw new Error('status ' + r.status);
     const data = await r.json();
     bridgeOnline = true;
     dotEl.className = 'dot ok';
-    mem0Pill.textContent = data.mem0_online
-      ? `星盘在线 · ${data.model}`
-      : `队列待机 · ${data.model}`;
+    mem0Pill.textContent = data.mem0_online ? '在线' : '待机';
+    if (healthChip) {
+      healthChip.title = data.mem0_online
+        ? `本地桥 v${data.version || ''} · 星盘在线 · 摘要模型 ${data.model}`
+        : `本地桥 v${data.version || ''} · 星盘待机 · 摘要模型 ${data.model}`;
+    }
     const c = data.config || {};
     if (data.presets) {
       if (data.presets.c_diary) pathPresets.c_diary = data.presets.c_diary;
@@ -131,54 +713,116 @@ async function fetchHealthAndConfig() {
     cfgAutoInject.checked = c.auto_inject_blank_chat !== false;
     cfgMem0.checked = c.sync_mem0 !== false;
     cfgDl.checked = Boolean(c.browser_download_copy);
+    if (!preserveProviders) {
+      llmProviders = Array.isArray(c.llm_providers) ? c.llm_providers.map((p) => Object.assign({}, p)) : [];
+      renderProviderCards();
+      if (cfgCompressEnabled) cfgCompressEnabled.checked = c.compress_enabled !== false;
+      if (cfgCompressVal) cfgCompressVal.value = c.compress_threshold_value || 60;
+      if (cfgCompressUnit) cfgCompressUnit.value = (c.compress_threshold_unit || 'KB').toUpperCase() === 'MB' ? 'MB' : 'KB';
+      if (cfgCompressUrl) cfgCompressUrl.value = c.compress_api_base_url || '';
+      if (cfgCompressKey) cfgCompressKey.value = c.compress_api_key || '';
+      if (cfgCompressModel) cfgCompressModel.value = c.compress_model || '';
+      updateCompressWarnTip();
+    }
+    renderApiStatusStrip(data.llm_status);
+    renderEnvFallbackBanner(data.llm_status);
+    if (data.compress_status) renderCompressStatus(data.compress_status);
+    if (Array.isArray(data.recent_synced)) renderRecentFeed(data.recent_synced);
   } catch (_) {
     bridgeOnline = false;
     dotEl.className = 'dot warn';
-    mem0Pill.textContent = '离线纯下载';
+    mem0Pill.textContent = '离线';
+    renderApiStatusStrip(null);
   }
 }
 
-async function refreshPageStatus() {
-  currentTab = await getActiveTab();
-  if (!currentTab || !currentTab.id) {
-    platformTag.textContent = 'IDLE';
-    titleEl.textContent = '未找到当前标签页';
-    btnPack.disabled = true;
-    btnInject.disabled = true;
-    return;
-  }
-  try {
-    previewData = await extractFromTab(currentTab.id, false);
-    const total = previewData.messages.length;
-    platformTag.textContent = previewData.platform.toUpperCase();
-    titleEl.textContent = previewData.title || '未命名会话';
+let lastSyncStamp = '';
+let pageRefreshInFlight = false;
 
-    if (total === 0) {
-      metaEl.innerHTML = '<span>空白新会话</span><span class="num-muted">·</span><span class="num-new">可点「注入记忆」开聊</span>';
+function setSyncLiveBadge(kind, text) {
+  if (!syncLivePill || !syncLiveText) return;
+  syncLivePill.className = `sync-live-pill ${kind || ''}`.trim();
+  syncLiveText.textContent = text;
+}
+
+async function refreshPageStatus(silent = false) {
+  if (pageRefreshInFlight) return;
+  pageRefreshInFlight = true;
+  try {
+    currentTab = await getActiveTab();
+    if (!currentTab || !currentTab.id) {
+      platformTag.textContent = 'IDLE';
+      titleEl.textContent = '未找到当前标签页';
+      btnPack.disabled = true;
+      btnInject.disabled = true;
+      setSyncLiveBadge('', '无标签页');
       return;
     }
-    if (bridgeOnline) {
-      const r = await fetch(`${BRIDGE_URL}/api/check_status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(previewData),
-      });
-      const st = await r.json();
-      if (st.new_count === 0 && st.edited_count === 0) {
-        metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已全部同步（0 新增）</span>`;
-      } else {
-        const editTxt = st.edited_count > 0 ? `<span class="num-muted">·</span><span class="num-new">${st.edited_count} 修订</span>` : '';
-        const imgTxt = st.new_image_count > 0 ? `<span class="num-muted">·</span><span>${st.new_image_count} 图</span>` : '';
-        metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已存 ${st.already_synced}</span><span class="num-muted">·</span><span class="num-new">+${st.new_count} 新增</span>${editTxt}${imgTxt}`;
-      }
-    } else {
-      const imgTotal = previewData.messages.reduce((acc, m) => acc + (m.images ? m.images.length : 0), 0);
-      metaEl.textContent = `已识别 ${total} 句${imgTotal ? ` · ${imgTotal} 图` : ''}（本地桥未启动，将直接下载 .md）`;
+    btnPack.disabled = false;
+    btnInject.disabled = false;
+    const tabUrl = currentTab.url || '';
+    if (!/^https?:\/\//i.test(tabUrl)) {
+      previewData = null;
+      platformTag.textContent = 'BROWSER';
+      titleEl.textContent = currentTab.title || '浏览器内置页面';
+      metaEl.textContent = '点上方 AI 厂商图标，直接切换去聊天喵';
+      setSyncLiveBadge('ready', '点上方切厂商');
+      renderPortals();
+      return;
     }
-  } catch (e) {
-    platformTag.textContent = 'NONE';
-    titleEl.textContent = '未检测到受支持的对话页';
-    metaEl.textContent = String(e.message || e);
+    try {
+      previewData = await extractFromTab(currentTab.id, false);
+      const total = previewData.messages.length;
+      platformTag.textContent = previewData.platform.toUpperCase();
+      titleEl.textContent = previewData.title || '未命名会话';
+
+      if (previewData.platform === 'web') {
+        metaEl.textContent = '普通网页 · 可点下方「填入当前页链接」提取视频和音频';
+        setSyncLiveBadge('', '网页模式');
+        renderPortals();
+        return;
+      }
+
+      if (total === 0) {
+        metaEl.innerHTML = '<span>空白新会话</span><span class="num-muted">·</span><span class="num-new">可点「注入记忆」开聊</span>';
+        setSyncLiveBadge('ready', '待注入记忆');
+        renderPortals();
+        return;
+      }
+      if (bridgeOnline) {
+        const r = await fetch(`${BRIDGE_URL}/api/check_status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(previewData),
+        });
+        const st = await r.json();
+        if (st.new_count === 0 && st.edited_count === 0) {
+          const stamp = lastSyncStamp ? ` · ${lastSyncStamp}` : '';
+          metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已全部记入本地（0 遗漏）</span>`;
+          setSyncLiveBadge('ok', `已记入 ${st.total} 句${stamp}`);
+        } else {
+          const editTxt = st.edited_count > 0 ? `<span class="num-muted">·</span><span class="num-new">${st.edited_count} 修订</span>` : '';
+          const imgTxt = st.new_image_count > 0 ? `<span class="num-muted">·</span><span>${st.new_image_count} 图</span>` : '';
+          metaEl.innerHTML = `<span>共 ${st.total} 句</span><span class="num-muted">·</span><span class="num-skip">已存 ${st.already_synced}</span><span class="num-muted">·</span><span class="num-new">+${st.new_count} 新增</span>${editTxt}${imgTxt}`;
+          setSyncLiveBadge('pending', `待存 +${st.new_count + st.edited_count} 句`);
+        }
+      } else {
+        const imgTotal = previewData.messages.reduce((acc, m) => acc + (m.images ? m.images.length : 0), 0);
+        metaEl.textContent = `已识别 ${total} 句${imgTotal ? ` · ${imgTotal} 图` : ''}（本地桥未启动，将直接下载 .md）`;
+        setSyncLiveBadge('pending', '记忆桥未启动');
+      }
+      renderPortals();
+    } catch (e) {
+      if (!silent) {
+        platformTag.textContent = 'PAGE';
+        titleEl.textContent = currentTab.title || '当前页面';
+        metaEl.textContent = '刷新当前页或点击上方厂商图标开始聊天';
+        setSyncLiveBadge('', '等待连接');
+      }
+      renderPortals();
+    }
+  } finally {
+    pageRefreshInFlight = false;
   }
 }
 
@@ -269,7 +913,7 @@ btnPack.addEventListener('click', async () => {
       `<div class="res-summary"><b>${escapeHtml(s.title || '')}</b><br/>${escapeHtml(s.one_liner || '')}</div>`
     );
 
-    await refreshPageStatus();
+    await Promise.all([refreshPageStatus(), refreshRecentFeed(), fetchHealthAndConfig(true)]);
   } catch (e) {
     showResult(escapeHtml(e.message || e), 'err');
   } finally {
@@ -290,7 +934,8 @@ btnInject.addEventListener('click', async () => {
   resultBox.style.display = 'none';
 
   try {
-    const r = await fetch(`${BRIDGE_URL}/api/hotbrain`, { cache: 'no-store' });
+    const plat = encodeURIComponent((previewData && previewData.platform) || '');
+    const r = await fetch(`${BRIDGE_URL}/api/hotbrain?platform=${plat}`, { cache: 'no-store' });
     const hb = await r.json();
     if (!r.ok || !hb.ok) throw new Error(hb.error || '合成热脑包失败');
 
@@ -299,9 +944,10 @@ btnInject.addEventListener('click', async () => {
     if (!inj || !inj.ok) throw new Error((inj && inj.error) || '注入失败');
 
     const st = hb.stats || {};
+    const modeLabel = hb.mode === 'compact' ? '浓缩快装版' : '完整满血版';
     showResult(
-      `<div class="res-line"><b>热脑包已挂载</b> · <code>${escapeHtml(hb.filename)}</code> (${hb.size_kb} KB)</div>` +
-      `<div class="res-line">灵魂 ${st.has_soul ? '已载' : '无'} · 主脑 ${st.has_master ? '已载' : '无'} · C端动态 ${st.recent_diary_entries || 0} 条 · 星盘 ${st.mem0_stars || 0} 颗</div>` +
+      `<div class="res-line"><b>热脑包已挂载（${modeLabel}）</b> · <code>${escapeHtml(hb.filename)}</code> (${hb.size_kb} KB)</div>` +
+      `<div class="res-line">跨端接力 ${st.c_end_relay_kb || 0} KB · C端动态 ${st.recent_diary_entries || 0} 条 · 星盘 ${st.mem0_stars || 0} 颗</div>` +
       `<div class="res-line" style="color:#E5E7EB">直接在输入框打字回车即可，不会自动发送。</div>`
     );
   } catch (e) {
@@ -363,10 +1009,213 @@ recallInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') doRecall();
 });
 
-btnGear.addEventListener('click', () => {
-  const isOpen = settingsPanel.classList.toggle('open');
-  btnGear.classList.toggle('active', isOpen);
-});
+if (apiStatusJump) {
+  apiStatusJump.addEventListener('click', () => switchViewTab('config'));
+}
+if (btnRefreshRecent) {
+  btnRefreshRecent.addEventListener('click', refreshRecentFeed);
+}
+if (btnQuickTestApi) {
+  btnQuickTestApi.addEventListener('click', async () => {
+    if (!bridgeOnline) {
+      showResult('请先启动本地记忆桥 :8769', 'warn');
+      return;
+    }
+    btnQuickTestApi.disabled = true;
+    btnQuickTestApi.textContent = '测速中';
+    try {
+      const first = llmProviders.find((p) => p && p.base_url && p.api_key);
+      const payload = first
+        ? { base_url: first.base_url, api_key: first.api_key, model: first.model || cfgModel.value, name: first.name || '主线路' }
+        : { base_url: '', api_key: '', model: cfgModel.value || '', name: '', use_env: true };
+      const r = await fetch(`${BRIDGE_URL}/api/llm/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        showResult(`<div class="res-line"><b>API 联通正常</b> · <code>${escapeHtml(d.model)}</code> · 延迟 ${d.elapsed_ms}ms</div>`);
+      } else {
+        showResult(`API 测试失败：${escapeHtml(d.error || '连接异常')}`, 'err');
+      }
+      await fetchHealthAndConfig(true);
+    } catch (e) {
+      showResult(`测速异常：${escapeHtml(e.message || e)}`, 'err');
+    } finally {
+      btnQuickTestApi.disabled = false;
+      btnQuickTestApi.textContent = '测速';
+    }
+  });
+}
+
+if (btnAddProvider) {
+  btnAddProvider.addEventListener('click', () => {
+    const idx = llmProviders.length + 1;
+    llmProviders.push({
+      id: 'p_' + Date.now().toString(36),
+      name: idx === 1 ? '主线路' : `备用防灾 ${idx}`,
+      base_url: '',
+      api_key: '',
+      model: cfgModel.value.trim() || 'gpt-6-luna',
+      enabled: true,
+    });
+    renderProviderCards();
+  });
+}
+if (btnEnvPickModel) {
+  btnEnvPickModel.addEventListener('click', () => {
+    openModelPicker({ mode: 'env', index: -1, base_url: '', api_key: '', selected: cfgModel.value.trim(), use_env: true });
+  });
+}
+if (btnEnvTest) {
+  btnEnvTest.addEventListener('click', async () => {
+    btnEnvTest.disabled = true;
+    btnEnvTest.textContent = '测速中';
+    try {
+      const r = await fetch(`${BRIDGE_URL}/api/llm/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_url: '', api_key: '', model: cfgModel.value.trim(), use_env: true }),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        showResult(`<div class="res-line"><b>本机 .env 线路联通</b> · <code>${escapeHtml(d.model)}</code> · ${d.elapsed_ms}ms</div>`);
+      } else {
+        showResult(`本机 .env 线路失败：${escapeHtml(d.error || '异常')}`, 'err');
+      }
+      await fetchHealthAndConfig(true);
+    } catch (e) {
+      showResult(`测速异常：${escapeHtml(e.message || e)}`, 'err');
+    } finally {
+      btnEnvTest.disabled = false;
+      btnEnvTest.textContent = '测速';
+    }
+  });
+}
+
+if (homeCompressHint) {
+  homeCompressHint.addEventListener('click', () => switchViewTab('config'));
+}
+async function saveCompressConfigOnly() {
+  if (!bridgeOnline) {
+    showResult('请先启动本地记忆桥 :8769 再保存', 'warn');
+    return;
+  }
+  const val = Math.max(4, parseFloat((cfgCompressVal && cfgCompressVal.value) || '60') || 60);
+  const unit = (cfgCompressUnit && cfgCompressUnit.value === 'MB') ? 'MB' : 'KB';
+  if (btnCompressSave) {
+    btnCompressSave.disabled = true;
+    btnCompressSave.textContent = '保存中';
+  }
+  try {
+    const r = await fetch(`${BRIDGE_URL}/api/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        compress_enabled: cfgCompressEnabled ? cfgCompressEnabled.checked : true,
+        compress_threshold_value: val,
+        compress_threshold_unit: unit,
+        compress_api_base_url: cfgCompressUrl ? cfgCompressUrl.value.trim() : '',
+        compress_api_key: cfgCompressKey ? cfgCompressKey.value.trim() : '',
+        compress_model: cfgCompressModel ? cfgCompressModel.value.trim() : '',
+      }),
+    });
+    const d = await r.json();
+    if (r.ok && d.ok) {
+      if (d.compress_status) renderCompressStatus(d.compress_status);
+      if (compressLastInfo) {
+        compressLastInfo.className = 'p-status show ok';
+        compressLastInfo.textContent = `✓ 已保存自动压缩设置（阈值 ${val} ${unit}）`;
+      }
+      updateCompressWarnTip();
+    } else {
+      throw new Error((d && d.error) || '保存失败');
+    }
+  } catch (e) {
+    if (compressLastInfo) {
+      compressLastInfo.className = 'p-status show err';
+      compressLastInfo.textContent = `✗ 保存失败：${e.message || e}`;
+    }
+  } finally {
+    if (btnCompressSave) {
+      btnCompressSave.disabled = false;
+      btnCompressSave.textContent = '保存';
+    }
+  }
+}
+
+if (btnCompressSave) btnCompressSave.addEventListener('click', saveCompressConfigOnly);
+if (cfgCompressEnabled) cfgCompressEnabled.addEventListener('change', () => { updateCompressWarnTip(); saveCompressConfigOnly(); });
+if (cfgCompressVal) {
+  cfgCompressVal.addEventListener('input', updateCompressWarnTip);
+  cfgCompressVal.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveCompressConfigOnly(); });
+}
+if (cfgCompressUnit) cfgCompressUnit.addEventListener('change', updateCompressWarnTip);
+if (btnCompressKeyEye && cfgCompressKey) {
+  btnCompressKeyEye.addEventListener('click', () => {
+    cfgCompressKey.type = cfgCompressKey.type === 'password' ? 'text' : 'password';
+  });
+}
+if (btnCompressPickModel) {
+  btnCompressPickModel.addEventListener('click', () => {
+    const u = cfgCompressUrl ? cfgCompressUrl.value.trim() : '';
+    const k = cfgCompressKey ? cfgCompressKey.value.trim() : '';
+    const first = llmProviders.find((p) => p && p.base_url && p.api_key);
+    openModelPicker({
+      mode: 'compress',
+      index: -1,
+      base_url: u || (first ? first.base_url : ''),
+      api_key: k || (first ? first.api_key : ''),
+      selected: cfgCompressModel ? cfgCompressModel.value.trim() : '',
+      use_env: !(u && k) && !first,
+    });
+  });
+}
+if (btnCompressNow) {
+  btnCompressNow.addEventListener('click', async () => {
+    if (!bridgeOnline) {
+      showResult('请先启动本地记忆桥 :8769', 'warn');
+      return;
+    }
+    btnCompressNow.disabled = true;
+    btnCompressNow.textContent = '压缩中...';
+    if (compressLastInfo) {
+      compressLastInfo.className = 'p-status show';
+      compressLastInfo.textContent = '正在调用压缩模型提炼昨天/前天记忆精华...';
+    }
+    try {
+      const r = await fetch(`${BRIDGE_URL}/api/compress/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force: true }),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        showResult(`<div class="res-line"><b>记忆压缩完成</b> · ${escapeHtml(d.message || '完成')}</div>`);
+      } else {
+        showResult(`压缩失败：${escapeHtml(d.error || '未知异常')}`, 'err');
+      }
+      if (d && d.status) renderCompressStatus(d.status);
+      await fetchHealthAndConfig(true);
+    } catch (e) {
+      showResult(`压缩请求失败：${escapeHtml(e.message || e)}`, 'err');
+    } finally {
+      btnCompressNow.disabled = false;
+      btnCompressNow.textContent = '立即压缩';
+    }
+  });
+}
+
+if (modelPickerSearch) modelPickerSearch.addEventListener('input', renderModelPickerList);
+if (btnModelPickerRefresh) btnModelPickerRefresh.addEventListener('click', loadModelsForPicker);
+if (btnModelPickerCancel) btnModelPickerCancel.addEventListener('click', closeModelPicker);
+if (btnModelPickerApply) btnModelPickerApply.addEventListener('click', applyModelPickerSelection);
+if (modelPickerModal) {
+  modelPickerModal.addEventListener('click', (e) => {
+    if (e.target === modelPickerModal) closeModelPicker();
+  });
+}
 
 document.getElementById('q-c-diary').addEventListener('click', () => {
   cfgDiary.value = pathPresets.c_diary;
@@ -380,9 +1229,26 @@ btnSaveCfg.addEventListener('click', async () => {
     showResult('请先运行 <code>启动记忆桥.bat</code> 再保存设置', 'warn');
     return;
   }
+  const cleanProviders = llmProviders
+    .map((p, i) => ({
+      id: p.id || `p_${i + 1}`,
+      name: (p.name || `线路 ${i + 1}`).trim(),
+      base_url: (p.base_url || '').trim(),
+      api_key: (p.api_key || '').trim(),
+      model: (p.model || cfgModel.value.trim() || 'gpt-6-luna').trim(),
+      enabled: p.enabled !== false,
+    }))
+    .filter((p) => p.base_url || p.api_key);
   const patch = {
     diary_path: cfgDiary.value.trim(),
     llm_model: cfgModel.value.trim() || 'gpt-6-luna',
+    llm_providers: cleanProviders,
+    compress_enabled: cfgCompressEnabled ? cfgCompressEnabled.checked : true,
+    compress_threshold_value: Math.max(4, parseFloat((cfgCompressVal && cfgCompressVal.value) || '60') || 60),
+    compress_threshold_unit: (cfgCompressUnit && cfgCompressUnit.value === 'MB') ? 'MB' : 'KB',
+    compress_api_base_url: cfgCompressUrl ? cfgCompressUrl.value.trim() : '',
+    compress_api_key: cfgCompressKey ? cfgCompressKey.value.trim() : '',
+    compress_model: cfgCompressModel ? cfgCompressModel.value.trim() : '',
     mem0_user_id: selectedUid,
     auto_sync_c_end: cfgAutoSync ? cfgAutoSync.checked : true,
     auto_inject_blank_chat: cfgAutoInject.checked,
@@ -397,8 +1263,9 @@ btnSaveCfg.addEventListener('click', async () => {
     });
     const res = await r.json();
     if (res.ok) {
-      showResult(`已保存绑定：<code>${escapeHtml(res.config.diary_path)}</code>`);
-      await fetchHealthAndConfig();
+      const cnt = (res.config.llm_providers || []).length;
+      showResult(`<div class="res-line"><b>配置已保存</b> · ${cnt ? `已启用 ${cnt} 条自定义防灾线路` : '使用本机 .env 默认线路'}</div>`);
+      await fetchHealthAndConfig(false);
     }
   } catch (e) {
     showResult(`保存失败：${escapeHtml(e.message || e)}`, 'err');
@@ -595,7 +1462,7 @@ async function fetchLatestMedia() {
 
 btnMediaUrlToggle.addEventListener('click', () => {
   const tabUrl = currentTab && currentTab.url ? currentTab.url : '';
-  const isAiChatPage = /gemini\.google\.com|chatgpt\.com|openai\.com|claude\.ai|doubao\.com|deepseek\.com/i.test(tabUrl);
+  const isAiChatPage = /gemini\.google\.com|aistudio\.google\.com|chatgpt\.com|openai\.com|claude\.ai|doubao\.com|deepseek\.com|kimi\.com|kimi\.moonshot\.cn|qianwen\.com|yuanbao\.tencent\.com|grok\.com|chatglm\.cn|yiyan\.baidu\.com|ernie\.baidu\.com|metaso\.cn/i.test(tabUrl);
   if (/^https?:\/\//i.test(tabUrl) && !isAiChatPage) {
     mediaUrlInput.value = tabUrl;
   } else if (isAiChatPage && !mediaUrlInput.value.trim()) {
@@ -614,6 +1481,7 @@ function stopMediaTaskPolling() {
 
 function setMediaFetchRunningUI(running, task = null) {
   isMediaTaskRunning = Boolean(running);
+  if (mediaTabBadge) mediaTabBadge.classList.toggle('show', isMediaTaskRunning);
   if (running) {
     btnMediaFetch.disabled = false;
     btnMediaFetch.classList.add('is-cancel');
@@ -933,7 +1801,316 @@ btnMediaInsert.addEventListener('click', async () => {
   }
 });
 
+// ===========================================================================
+// TOP AI VENDOR SWITCHER (In-Place Tab Switching + Custom URL Backdoor)
+// ===========================================================================
+function applyPortalRailState(open) {
+  portalRailOpen = Boolean(open);
+  if (portalSection) portalSection.classList.toggle('is-collapsed', !portalRailOpen);
+  if (btnPortalToggle) btnPortalToggle.textContent = portalRailOpen ? '收起' : '展开';
+}
+
+async function savePortalState() {
+  try {
+    await chrome.storage.local.set({
+      [PORTAL_STORAGE_KEY]: aiPortals,
+      [PORTAL_OPEN_KEY]: portalRailOpen,
+    });
+  } catch (_) {}
+}
+
+async function loadPortalState() {
+  try {
+    const res = await chrome.storage.local.get([PORTAL_STORAGE_KEY, PORTAL_LEGACY_KEY, PORTAL_OPEN_KEY]);
+    if (Array.isArray(res[PORTAL_STORAGE_KEY]) && res[PORTAL_STORAGE_KEY].length > 0) {
+      aiPortals = res[PORTAL_STORAGE_KEY];
+    } else {
+      const legacyCustom = Array.isArray(res[PORTAL_LEGACY_KEY])
+        ? res[PORTAL_LEGACY_KEY].filter((it) => it && !it.builtin)
+        : [];
+      aiPortals = DEFAULT_AI_PORTALS.concat(legacyCustom);
+      await chrome.storage.local.set({ [PORTAL_STORAGE_KEY]: aiPortals });
+    }
+    if (typeof res[PORTAL_OPEN_KEY] === 'boolean') {
+      applyPortalRailState(res[PORTAL_OPEN_KEY]);
+    } else {
+      applyPortalRailState(true);
+    }
+  } catch (_) {
+    aiPortals = DEFAULT_AI_PORTALS.slice();
+    applyPortalRailState(true);
+  }
+}
+
+function normalizePortalUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(s)) return 'https://' + s;
+  return '';
+}
+
+function extractHostSafe(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+  } catch (_) {
+    return '';
+  }
+}
+
+function buildLetterBadge(name) {
+  const ch = (String(name || '?').trim()[0] || '?').toUpperCase();
+  let hash = 0;
+  for (let i = 0; i < String(name || '').length; i++) {
+    hash = (hash * 31 + String(name).charCodeAt(i)) >>> 0;
+  }
+  const el = document.createElement('span');
+  el.className = 'portal-icon-letter';
+  el.style.background = LETTER_GRADIENTS[hash % LETTER_GRADIENTS.length];
+  el.textContent = ch;
+  return el;
+}
+
+function buildPortalIconEl(portal) {
+  const wrap = document.createElement('div');
+  wrap.className = 'portal-icon';
+  const img = document.createElement('img');
+  img.alt = portal.name || '';
+  const localIcon = portal.builtin && BUILTIN_PORTAL_ICON_FILES[portal.builtin];
+  const faviconUrl = chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(portal.url)}&size=64`);
+  let triedFallback = false;
+  img.src = localIcon ? chrome.runtime.getURL(localIcon) : faviconUrl;
+  img.addEventListener('error', () => {
+    if (localIcon && !triedFallback) {
+      triedFallback = true;
+      img.src = faviconUrl;
+      return;
+    }
+    wrap.innerHTML = '';
+    wrap.appendChild(buildLetterBadge(portal.name || extractHostSafe(portal.url)));
+  });
+  img.addEventListener('load', () => {
+    if (img.naturalWidth === 0) {
+      wrap.innerHTML = '';
+      wrap.appendChild(buildLetterBadge(portal.name || extractHostSafe(portal.url)));
+    }
+  });
+  wrap.appendChild(img);
+  return wrap;
+}
+
+async function teleportToPortal(portal, openNewTab = false) {
+  if (!portal || !portal.url) return;
+  try {
+    const tab = currentTab || (await getActiveTab());
+    if (openNewTab || !tab || !tab.id) {
+      await chrome.tabs.create({ url: portal.url, active: true });
+    } else {
+      await chrome.tabs.update(tab.id, { url: portal.url });
+    }
+    setSyncLiveBadge('ready', `切换至 ${portal.name}...`);
+    setTimeout(() => refreshPageStatus(true), 1200);
+  } catch (e) {
+    showResult(`切换失败：${escapeHtml(e.message || e)}`, 'err');
+  }
+}
+
+function renderPortals() {
+  if (!portalGrid) return;
+  const curHost = currentTab && currentTab.url ? extractHostSafe(currentTab.url) : '';
+  portalGrid.innerHTML = '';
+  aiPortals.forEach((p) => {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'portal-tile';
+    const pHost = extractHostSafe(p.url);
+    if (curHost && pHost && (curHost === pHost || curHost.endsWith('.' + pHost))) {
+      tile.classList.add('is-current');
+    }
+    tile.title = `${p.name} (${p.url})\n点击直接切换当前网页 · 按住 Ctrl 新开标签页`;
+
+    const delBtn = document.createElement('span');
+    delBtn.className = 'portal-del';
+    delBtn.title = `移除 ${p.name}`;
+    delBtn.textContent = '×';
+    delBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      aiPortals = aiPortals.filter((it) => it.id !== p.id);
+      await savePortalState();
+      renderPortals();
+    });
+
+    const lbl = document.createElement('span');
+    lbl.className = 'portal-label';
+    lbl.textContent = p.name || pHost || 'AI';
+
+    tile.appendChild(delBtn);
+    tile.appendChild(buildPortalIconEl(p));
+    tile.appendChild(lbl);
+    tile.addEventListener('click', (ev) => {
+      teleportToPortal(p, ev.ctrlKey || ev.metaKey || ev.shiftKey);
+    });
+    portalGrid.appendChild(tile);
+  });
+
+  // Always append the "+" custom URL tile at the end of the grid
+  const addTile = document.createElement('button');
+  addTile.type = 'button';
+  addTile.className = 'portal-add-tile';
+  addTile.title = '添加自定义 AI 网址';
+  addTile.innerHTML =
+    '<span class="portal-add-circle"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">' +
+    '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span>' +
+    '<span>添加</span>';
+  addTile.addEventListener('click', openPortalModal);
+  portalGrid.appendChild(addTile);
+}
+
+function openPortalModal() {
+  if (!portalModal) return;
+  portalModalErr.classList.remove('show');
+  portalModalErr.textContent = '';
+  portalNameInput.value = '';
+  portalUrlInput.value = '';
+  portalModal.classList.add('open');
+  setTimeout(() => portalNameInput.focus(), 20);
+}
+
+function closePortalModal() {
+  if (!portalModal) return;
+  portalModal.classList.remove('open');
+}
+
+async function saveNewPortalFromModal() {
+  const url = normalizePortalUrl(portalUrlInput.value);
+  if (!url) {
+    portalModalErr.textContent = '请输入有效网址（例如 https://grok.com/）';
+    portalModalErr.classList.add('show');
+    portalUrlInput.focus();
+    return;
+  }
+  const host = extractHostSafe(url);
+  const name = portalNameInput.value.trim() || (host ? host.split('.')[0] : 'AI');
+  const id = 'custom_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  aiPortals.push({ id, name: name.slice(0, 16), url });
+  await savePortalState();
+  renderPortals();
+  closePortalModal();
+  showResult(`<div class="res-line">已添加到左侧 AI 传送栏：<b>${escapeHtml(name)}</b>（点方块即可一键传送）</div>`);
+}
+
+if (btnPortalToggle) {
+  btnPortalToggle.addEventListener('click', async () => {
+    applyPortalRailState(!portalRailOpen);
+    await savePortalState();
+  });
+}
+if (btnPortalCancel) {
+  btnPortalCancel.addEventListener('click', closePortalModal);
+}
+if (portalModal) {
+  portalModal.addEventListener('click', (e) => {
+    if (e.target === portalModal) closePortalModal();
+  });
+}
+if (btnPortalFillCur) {
+  btnPortalFillCur.addEventListener('click', async () => {
+    const tab = currentTab || (await getActiveTab());
+    if (!tab || !tab.url || !/^https?:\/\//i.test(tab.url)) {
+      portalModalErr.textContent = '当前标签页不是普通 http/https 网址';
+      portalModalErr.classList.add('show');
+      return;
+    }
+    portalModalErr.classList.remove('show');
+    portalUrlInput.value = tab.url;
+    const rawT = (tab.title || '').split(/[-–—|·]/)[0].trim();
+    portalNameInput.value = (rawT || extractHostSafe(tab.url).split('.')[0] || 'AI').slice(0, 12);
+    portalNameInput.focus();
+    portalNameInput.select();
+  });
+}
+if (btnPortalReset) {
+  btnPortalReset.addEventListener('click', async () => {
+    aiPortals = DEFAULT_AI_PORTALS.slice();
+    await savePortalState();
+    renderPortals();
+    closePortalModal();
+    showResult('<div class="res-line">已恢复默认 13 个 AI 快捷传送按钮</div>');
+  });
+}
+if (btnPortalSave) {
+  btnPortalSave.addEventListener('click', saveNewPortalFromModal);
+}
+if (portalUrlInput) {
+  portalUrlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') saveNewPortalFromModal();
+    if (e.key === 'Escape') closePortalModal();
+  });
+}
+if (portalNameInput) {
+  portalNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') portalUrlInput.focus();
+    if (e.key === 'Escape') closePortalModal();
+  });
+}
+
+function switchViewTab(name) {
+  const tabs = [
+    ['memory', tabMemory, paneMemory],
+    ['media', tabMedia, paneMedia],
+    ['config', tabConfig, paneConfig],
+  ];
+  tabs.forEach(([key, btn, pane]) => {
+    const active = key === name;
+    if (btn) {
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    }
+    if (pane) pane.classList.toggle('active', active);
+  });
+  if (resultBox) resultBox.style.display = 'none';
+}
+
+if (tabMemory) tabMemory.addEventListener('click', () => switchViewTab('memory'));
+if (tabMedia) tabMedia.addEventListener('click', () => switchViewTab('media'));
+if (tabConfig) tabConfig.addEventListener('click', () => switchViewTab('config'));
+
+// Live Side-Panel listeners: stay synced whenever user switches tabs, navigates, or auto-sync fires!
+if (chrome.tabs && chrome.tabs.onActivated) {
+  chrome.tabs.onActivated.addListener(() => {
+    refreshPageStatus(true);
+  });
+}
+if (chrome.tabs && chrome.tabs.onUpdated) {
+  chrome.tabs.onUpdated.addListener((_tabId, info) => {
+    if (info.status === 'complete' || info.url) {
+      refreshPageStatus(true);
+    }
+  });
+}
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.type === 'BRIDGE_SYNC_UPDATED') {
+    lastSyncStamp = msg.at || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (msg.status === 'packed' && ((msg.new_count || 0) + (msg.edited_count || 0)) > 0) {
+      const n = (msg.new_count || 0) + (msg.edited_count || 0);
+      setSyncLiveBadge('ok', `刚刚记入 +${n} 句 · ${lastSyncStamp}`);
+    }
+    refreshPageStatus(true);
+    refreshRecentFeed();
+  }
+});
+
+setInterval(() => {
+  if (!document.hidden) {
+    refreshPageStatus(true);
+  }
+}, 3500);
+
 (async () => {
+  await loadPortalState();
+  renderPortals();
   await fetchHealthAndConfig();
-  await Promise.all([refreshPageStatus(), fetchLatestMedia(), pollMediaTaskOnce(true)]);
+  await Promise.all([refreshPageStatus(false), fetchLatestMedia(), pollMediaTaskOnce(true)]);
+  renderPortals();
 })();

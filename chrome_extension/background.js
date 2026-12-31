@@ -4,6 +4,15 @@
 const BRIDGE_URL = 'http://127.0.0.1:8769';
 let watchedMediaTaskId = null;
 
+function enableSidePanelOnActionClick() {
+  if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  }
+}
+chrome.runtime.onInstalled.addListener(enableSidePanelOnActionClick);
+chrome.runtime.onStartup.addListener(enableSidePanelOnActionClick);
+enableSidePanelOnActionClick();
+
 async function watchMediaTaskForToast(taskId, targetTabId) {
   if (!taskId || !targetTabId || watchedMediaTaskId === taskId) return;
   watchedMediaTaskId = taskId;
@@ -60,7 +69,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           sendResponse({ ok: false, skipped: 'auto_disabled' });
           return;
         }
-        const hbRes = await fetch(`${BRIDGE_URL}/api/hotbrain`, { cache: 'no-store' });
+        const plat = encodeURIComponent(msg.platform || '');
+        const hbRes = await fetch(`${BRIDGE_URL}/api/hotbrain?platform=${plat}`, { cache: 'no-store' });
         if (!hbRes.ok) throw new Error('hotbrain_failed');
         const hb = await hbRes.json();
         sendResponse({ ok: true, hotbrain: hb, config: cfg });
@@ -106,6 +116,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           body: JSON.stringify(payload),
         });
         const data = await pRes.json();
+        if (data && data.ok) {
+          chrome.runtime.sendMessage({
+            type: 'BRIDGE_SYNC_UPDATED',
+            platform: payload.platform || '',
+            status: data.status || '',
+            new_count: data.new_count || 0,
+            edited_count: data.edited_count || 0,
+            total: data.total || 0,
+            at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          }).catch(() => {});
+        }
         sendResponse(data);
       } catch (e) {
         sendResponse({ ok: false, error: String(e.message || e) });

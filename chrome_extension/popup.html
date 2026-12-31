@@ -5,94 +5,117 @@
   <title>哈基米记忆桥</title>
   <style>
     :root {
-      --bg: #0C0D10;
-      --surface: #14161B;
-      --surface-2: #1A1D24;
-      --surface-hover: #21252F;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
-      --text: #F2F4F8;
-      --text-2: #9CA3B2;
-      --text-3: #687082;
-      --accent-green: #22C55E;
-      --accent-amber: #F59E0B;
-      --accent-rose: #F472B6;
-      --accent-gold: #FBBF24;
-      --accent-red: #F43F5E;
-      --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      --bg: #111216;
+      --bg-elev: #181A20;
+      --bg-hover: #21242D;
+      --bg-active: #272B36;
+      --hairline: rgba(255, 255, 255, 0.07);
+      --hairline-strong: rgba(255, 255, 255, 0.14);
+      --text: #ECEEF3;
+      --text-2: #9AA0AE;
+      --text-3: #6B7280;
+      --ok: #34D399;
+      --ok-bg: rgba(52, 211, 153, 0.12);
+      --warn: #FBBF24;
+      --warn-bg: rgba(251, 191, 36, 0.13);
+      --err: #F87171;
+      --err-bg: rgba(248, 113, 113, 0.13);
+      --accent-btn: #2A303E;
+      --accent-btn-hover: #343B4C;
+      --focus: rgba(226, 232, 240, 0.35);
+      --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    ::selection { background: rgba(148, 163, 184, 0.32); color: #FFFFFF; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.13); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
+
     html, body {
-      width: 440px;
+      width: 100%;
+      min-width: 295px;
+      min-height: 100vh;
       background: var(--bg);
       color: var(--text);
       font-family: var(--font-sans);
       font-size: 13.5px;
-      line-height: 1.48;
+      line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
 
-    .shell {
-      padding: 15px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-      background: radial-gradient(300px 140px at 85% -10%, rgba(244, 114, 182, 0.08), transparent 70%),
-                  radial-gradient(280px 140px at 15% -10%, rgba(251, 191, 36, 0.06), transparent 70%),
-                  var(--bg);
-    }
+    button, input { font-family: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-    /* Header */
-    .header {
+    .app { display: flex; flex-direction: column; min-height: 100vh; width: 100%; }
+
+    /* Sticky Native Topbar */
+    .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-    .brand-mark {
-      width: 22px;
-      height: 22px;
-      border-radius: 7px;
-      background: linear-gradient(145deg, #1E212B, #13151B);
-      border: 1px solid var(--border-strong);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
-    }
-    .brand-name {
-      font-weight: 700;
-      font-size: 13.5px;
-      letter-spacing: 0.2px;
-      color: var(--text);
-    }
-
-    .header-right {
-      display: flex;
-      align-items: center;
       gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--hairline);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(17, 18, 22, 0.93);
+      backdrop-filter: blur(10px);
     }
-    .status-chip {
+    .nav-tabs {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-elev);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .nav-tab {
+      position: relative;
+      height: 27px;
+      padding: 0 11px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      font-family: var(--font-mono);
-      font-size: 10.5px;
+      transition: background 0.14s ease, color 0.14s ease;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active {
+      background: var(--bg-active);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+    .tab-badge {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--warn);
+      display: none;
+    }
+    .tab-badge.show { display: inline-block; }
+
+    .health-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 27px;
+      padding: 0 6px;
+      font-size: 11.5px;
       color: var(--text-2);
       white-space: nowrap;
+      user-select: none;
     }
     .dot {
       width: 6px;
@@ -101,72 +124,250 @@
       background: var(--text-3);
       flex-shrink: 0;
     }
-    .dot.ok { background: var(--accent-green); box-shadow: 0 0 6px rgba(34, 197, 94, 0.55); }
-    .dot.warn { background: var(--accent-amber); box-shadow: 0 0 6px rgba(245, 158, 11, 0.5); }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--err); }
 
-    .icon-btn {
-      width: 27px;
-      height: 27px;
-      border-radius: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text-2);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
-    }
-    .icon-btn:hover {
-      background: var(--surface-hover);
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-    .icon-btn.active {
-      background: var(--surface-2);
-      color: var(--text);
-      border-color: rgba(255, 255, 255, 0.24);
-    }
-
-    /* Current Session Card */
-    .session-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 12px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    /* Main Content */
+    .content {
+      flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      padding: 13px 14px 20px;
+      gap: 14px;
     }
-    .session-top {
+    .view-pane { display: none; flex-direction: column; gap: 14px; }
+    .view-pane.active { display: flex; }
+
+    .sec-row {
       display: flex;
       align-items: center;
-      gap: 7px;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .sec-heading { font-size: 12px; font-weight: 600; color: var(--text-2); }
+    .sec-link {
+      border: none;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 11.5px;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 5px;
+      transition: color 0.14s, background 0.14s;
+    }
+    .sec-link:hover { color: var(--text); background: var(--bg-elev); }
+
+    /* Borderless AI Vendor Dock */
+    .portal-section.is-collapsed .portal-grid { display: none; }
+    .portal-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    @media (min-width: 420px) { .portal-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+    @media (max-width: 310px) { .portal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    .portal-tile {
+      position: relative;
+      height: 66px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 4px 10px;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
       min-width: 0;
     }
+    .portal-tile:hover { background: var(--bg-elev); color: var(--text); }
+    .portal-tile:active { transform: scale(0.95); }
+    .portal-tile.is-current { background: var(--bg-active); color: var(--text); }
+    .portal-tile.is-current::after {
+      content: "";
+      position: absolute;
+      bottom: 4px;
+      width: 14px;
+      height: 2px;
+      border-radius: 99px;
+      background: rgba(236, 238, 243, 0.72);
+    }
+    .portal-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .portal-icon img { width: 25px; height: 25px; object-fit: contain; border-radius: 6px; display: block; }
+    .portal-icon-letter {
+      width: 25px;
+      height: 25px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .portal-label {
+      font-size: 11px;
+      font-weight: 500;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.15;
+    }
+    .portal-del {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(17, 18, 22, 0.9);
+      color: var(--text-3);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      cursor: pointer;
+      transition: opacity 0.12s, background 0.12s, color 0.12s;
+    }
+    .portal-tile:hover .portal-del { opacity: 1; pointer-events: auto; }
+    .portal-del:hover { background: var(--err); color: #FFFFFF; }
+
+    .portal-add-tile {
+      height: 66px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 4px 10px;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .portal-add-tile:hover { background: var(--bg-elev); color: var(--text); }
+    .portal-add-circle {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px dashed var(--hairline-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .portal-add-tile span { font-size: 11px; font-weight: 500; }
+
+    .divider { height: 1px; background: var(--hairline); width: 100%; }
+
+    /* At-a-glance API & Star-map Live Status Strip */
+    .status-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      background: var(--bg-elev);
+    }
+    .status-strip-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+      cursor: pointer;
+    }
+    .status-strip-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .status-strip-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-strip-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .status-strip-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .mini-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background: var(--bg-hover);
+      color: var(--text-2);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .mini-btn:hover:not(:disabled) { background: var(--bg-active); color: var(--text); }
+    .mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Live Memory Console */
+    .console-block { display: flex; flex-direction: column; gap: 11px; }
+    .session-block { display: flex; flex-direction: column; gap: 5px; }
+    .session-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .session-id { display: flex; align-items: center; gap: 7px; min-width: 0; }
     .platform-tag {
       font-family: var(--font-mono);
       font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      padding: 1.5px 6px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 2px 6px;
       border-radius: 5px;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      color: #D2D7E2;
+      background: var(--bg-elev);
+      color: var(--text-2);
       flex-shrink: 0;
     }
     .session-title {
-      font-weight: 600;
-      font-size: 13px;
+      font-size: 14px;
+      font-weight: 650;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .session-meta {
-      font-size: 11.5px;
+      font-size: 12.5px;
       color: var(--text-2);
       font-variant-numeric: tabular-nums;
       display: flex;
@@ -174,856 +375,1135 @@
       gap: 6px;
       flex-wrap: wrap;
     }
-    .num-new { color: var(--accent-green); font-weight: 600; }
+    .num-new { color: var(--ok); font-weight: 600; }
     .num-skip { color: var(--text-2); }
     .num-muted { color: var(--text-3); }
 
-    /* Dual Main Actions: Ceramic White Primary + Tonal Glass Secondary */
-    .actions {
-      display: grid;
-      grid-template-columns: 1.12fr 1fr;
-      gap: 8px;
+    .sync-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: var(--bg-elev);
+      color: var(--text-2);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
+    .sync-live-pill.ok { background: var(--ok-bg); color: var(--ok); }
+    .sync-live-pill.pending { background: var(--warn-bg); color: var(--warn); }
+    .sync-live-pill.ready { background: var(--bg-elev); color: var(--text); }
+    .sync-live-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+    /* Actions */
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn {
-      height: 44px;
-      border-radius: 11px;
-      padding: 0 14px;
-      font-family: var(--font-sans);
-      font-size: 13.5px;
-      font-weight: 650;
-      letter-spacing: 0.2px;
+      height: 39px;
+      border-radius: 9px;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 600;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 7px;
       cursor: pointer;
-      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease, opacity 0.14s ease;
     }
     .btn:active:not(:disabled) { transform: scale(0.98); }
-    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
-
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
     .btn-primary {
-      background: #F4F5F7;
-      color: #0B0C10;
-      border: 1px solid #FFFFFF;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      background: var(--accent-btn);
+      color: #F3F4F8;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
     }
-    .btn-primary:hover:not(:disabled) { background: #FFFFFF; }
-
+    .btn-primary:hover:not(:disabled) { background: var(--accent-btn-hover); border-color: rgba(255, 255, 255, 0.2); }
     .btn-secondary {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      background: var(--bg-elev);
+      color: #C7CCD8;
+      border: 1px solid var(--hairline);
     }
-    .btn-secondary:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: rgba(255, 255, 255, 0.22);
-    }
+    .btn-secondary:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); border-color: var(--hairline-strong); }
 
-    /* Unified Spotlight-style Recall Bar */
+    /* Recall Bar */
     .recall-bar {
       display: flex;
       align-items: center;
       gap: 6px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 4px 4px 4px 10px;
-      transition: border-color 0.15s;
+      height: 38px;
+      padding: 3px 4px 3px 11px;
+      border-radius: 9px;
+      background: var(--bg-elev);
+      border: 1px solid transparent;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .recall-bar:focus-within { border-color: rgba(255, 255, 255, 0.24); }
-    .recall-icon { color: var(--text-3); flex-shrink: 0; display: flex; }
+    .recall-bar:focus-within { background: #14161C; border-color: var(--hairline-strong); }
+    .recall-icon { color: var(--text-3); display: inline-flex; flex-shrink: 0; }
     #recall-input {
       flex: 1;
       min-width: 0;
-      background: transparent;
       border: none;
+      background: transparent;
       color: var(--text);
-      font-family: var(--font-sans);
-      font-size: 12px;
+      font-size: 13px;
       outline: none;
     }
     #recall-input::placeholder { color: var(--text-3); }
     #btn-recall {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 7px;
+      border: none;
+      background: var(--bg-hover);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #btn-recall:hover:not(:disabled) { background: var(--bg-active); }
+    #btn-recall:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Recent Saved Memory Feed (No more guessing if it actually saved!) */
+    .recent-feed { display: flex; flex-direction: column; gap: 4px; }
+    .recent-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: transparent;
+      transition: background 0.12s ease;
+    }
+    .recent-item:hover { background: var(--bg-elev); }
+    .recent-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .recent-plat {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: var(--bg-elev);
+      padding: 1.5px 5px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .recent-title {
+      font-size: 12px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .recent-meta {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .recent-empty { font-size: 12px; color: var(--text-3); padding: 4px 2px; }
+
+    /* Media Tab */
+    .media-block { display: flex; flex-direction: column; gap: 11px; }
+    .media-row-top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .media-btn {
+      height: 36px;
+      border-radius: 9px;
+      border: 1px solid var(--hairline);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .media-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--hairline-strong); }
+    .media-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .media-url-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 3px 4px 3px 11px;
+      border-radius: 9px;
+      background: var(--bg-elev);
+      border: 1px solid transparent;
+    }
+    .media-url-box:focus-within { background: #14161C; border-color: var(--hairline-strong); }
+    #media-url-input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text); font-size: 12.5px; outline: none; }
+    #media-url-input::placeholder { color: var(--text-3); }
+    #btn-media-fetch {
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--accent-btn);
+      color: #F3F4F8;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #btn-media-fetch:hover:not(:disabled) { background: var(--accent-btn-hover); }
+    #btn-media-fetch:disabled { opacity: 0.45; cursor: not-allowed; }
+    #btn-media-fetch.is-cancel { background: var(--err-bg); border-color: rgba(248, 113, 113, 0.3); color: var(--err); }
+
+    .media-row-mid { display: flex; align-items: center; gap: 8px; }
+    .media-check-all {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 9px;
+      background: var(--bg-elev);
+      color: var(--text-2);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .media-check-all input, .media-chip input { accent-color: #94A3B8; width: 15px; height: 15px; cursor: pointer; flex-shrink: 0; }
+    #btn-media-insert {
+      flex: 1;
+      height: 36px;
+      border-radius: 9px;
+      border: none;
+      background: var(--bg-active);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #btn-media-insert:hover:not(:disabled) { background: #313644; }
+    #btn-media-insert:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .media-row-items { display: flex; flex-direction: column; gap: 7px; }
+    .media-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg-elev);
+      cursor: pointer;
+      user-select: none;
+    }
+    .media-chip:hover:not(.is-empty) { background: var(--bg-hover); }
+    .media-chip.is-empty { opacity: 0.45; cursor: default; }
+    .media-chip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .media-chip-name { font-size: 13px; font-weight: 600; color: var(--text); }
+    .media-chip-sub { display: inline-flex; align-items: center; gap: 6px; }
+    .media-chip-size { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+    .media-loc-btn {
+      width: 22px;
+      height: 20px;
+      border: none;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .media-loc-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+    .media-loc-btn:disabled { opacity: 0.28; cursor: default; }
+    .media-chip-actions { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; }
+    .media-play-btn {
+      width: 28px;
       height: 28px;
+      border-radius: 7px;
+      border: none;
+      background: var(--bg-active);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .media-play-btn:hover:not(:disabled) { background: #343948; }
+    .media-play-btn:disabled { opacity: 0.28; cursor: default; }
+    .media-play-btn.is-playing { background: var(--ok-bg); color: var(--ok); }
+    .media-audio-bar { display: none; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; background: var(--bg-elev); }
+    .media-audio-bar.show { display: flex; }
+    .media-audio-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #media-audio-seek { flex: 1; min-width: 0; height: 4px; accent-color: #CBD5E1; cursor: pointer; }
+    #btn-audio-stop { width: 20px; height: 20px; border: none; border-radius: 5px; background: transparent; color: var(--text-3); font-size: 14px; cursor: pointer; }
+    .media-meta-line { display: none; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); padding: 0 2px; }
+    .media-meta-line.show { display: flex; }
+    .media-meta-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    #btn-media-clear { border: none; background: transparent; color: var(--text-3); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+    #btn-media-clear:hover { color: var(--text); }
+
+    /* TAB 3: API Failover Providers + Settings */
+    .provider-list { display: flex; flex-direction: column; gap: 10px; }
+    .env-fallback-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: var(--bg-elev);
+      font-size: 12px;
+      color: var(--text-2);
+    }
+    .env-fallback-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .env-fallback-title { font-size: 12px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; gap: 6px; }
+    .env-fallback-sub { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .provider-card {
+      background: var(--bg-elev);
+      border-radius: 10px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .provider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .provider-badge-row { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .provider-rank {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--bg-active);
+      color: var(--text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .provider-rank.primary { background: var(--ok-bg); color: var(--ok); }
+    .provider-name-inp {
+      flex: 1;
+      min-width: 0;
+      height: 26px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 0 4px;
+      outline: none;
+    }
+    .provider-name-inp:focus { background: var(--bg); }
+    .provider-tools { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .tiny-icon-btn {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-3);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .tiny-icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .tiny-icon-btn.danger:hover { background: var(--err-bg); color: var(--err); }
+
+    .p-field { display: flex; flex-direction: column; gap: 3px; }
+    .p-label { font-size: 11px; color: var(--text-3); }
+    .p-input-row { display: flex; align-items: center; gap: 5px; }
+    .p-input {
+      flex: 1;
+      min-width: 0;
+      height: 33px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--hairline);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      outline: none;
+    }
+    .p-input:focus { border-color: var(--hairline-strong); }
+    .p-btn {
+      height: 33px;
       padding: 0 10px;
       border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
+      border: 1px solid var(--hairline);
+      background: var(--bg-hover);
       color: var(--text);
-      font-family: var(--font-sans);
       font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.15s, border-color 0.15s;
-    }
-    #btn-recall:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: var(--border-strong);
-    }
-    #btn-recall:disabled { opacity: 0.5; cursor: not-allowed; }
-
-    /* Feedback Result Card */
-    #result-box {
-      display: none;
-      background: rgba(34, 197, 94, 0.08);
-      border: 1px solid rgba(34, 197, 94, 0.24);
-      border-radius: 10px;
-      padding: 9px 11px;
-      font-size: 11.5px;
-      line-height: 1.55;
-      color: #DCFCE7;
-      word-break: break-all;
-    }
-    #result-box.err {
-      background: rgba(244, 63, 94, 0.09);
-      border-color: rgba(244, 63, 94, 0.28);
-      color: #FFE4E6;
-    }
-    #result-box.warn {
-      background: rgba(245, 158, 11, 0.08);
-      border-color: rgba(245, 158, 11, 0.26);
-      color: #FEF3C7;
-    }
-    #result-box code {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      background: rgba(255, 255, 255, 0.07);
-      padding: 1px 4px;
-      border-radius: 4px;
-    }
-    .res-line { margin-bottom: 3px; }
-    .res-line:last-child { margin-bottom: 0; }
-    .res-summary {
-      margin-top: 6px;
-      padding: 7px 9px;
-      border-radius: 8px;
-      background: rgba(0, 0, 0, 0.28);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      color: var(--text);
-      font-size: 11.5px;
-    }
-
-    /* Settings Drawer */
-    #settings-panel {
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-      padding-top: 9px;
-      border-top: 1px solid var(--border);
-    }
-    #settings-panel.open { display: flex; }
-
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field-head {
-      display: flex;
+      flex-shrink: 0;
+      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
     }
-    .field-label {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-2);
-      letter-spacing: 0.2px;
-    }
-    .chip-group { display: flex; gap: 4px; }
-    .chip {
-      font-size: 10.5px;
-      padding: 2px 7px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-2);
-      cursor: pointer;
-      transition: background 0.14s, color 0.14s, border-color 0.14s;
-    }
-    .chip:hover {
-      background: var(--surface-hover);
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-
-    .input {
-      width: 100%;
-      height: 30px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 0 9px;
+    .p-btn:hover:not(:disabled) { background: var(--bg-active); border-color: var(--hairline-strong); }
+    .p-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .p-status {
       font-size: 11.5px;
-      font-family: var(--font-mono);
-      outline: none;
-      transition: border-color 0.15s;
+      color: var(--text-3);
+      display: none;
+      line-height: 1.4;
     }
-    .input:focus { border-color: rgba(255, 255, 255, 0.28); }
+    .p-status.show { display: block; }
+    .p-status.ok { color: var(--ok); }
+    .p-status.err { color: var(--err); }
 
-    /* Segmented Control for Star-Map Space */
-    .segmented {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 3px;
-      padding: 3px;
+    .add-provider-btn {
+      height: 36px;
+      width: 100%;
       border-radius: 9px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-    }
-    .seg-btn {
-      height: 27px;
-      border: none;
-      border-radius: 6px;
+      border: 1px dashed var(--hairline-strong);
       background: transparent;
       color: var(--text-2);
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      transition: background 0.15s, color 0.15s;
-    }
-    .seg-btn.active {
-      background: var(--surface-hover);
-      color: var(--text);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
-    }
-    .seg-dot { width: 6px; height: 6px; border-radius: 50%; }
-
-    /* Silky Custom Pill Toggles (Zero ugly OS checkboxes!) */
-    .toggle-list {
-      display: flex;
-      flex-direction: column;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    .toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 6px 10px;
-      cursor: pointer;
-      border-bottom: 1px solid var(--border);
-      transition: background 0.12s;
-    }
-    .toggle-row:last-child { border-bottom: none; }
-    .toggle-row:hover { background: rgba(255, 255, 255, 0.025); }
-    .toggle-text {
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-    .toggle-title { font-size: 12px; color: var(--text); font-weight: 500; }
-    .toggle-sub { font-size: 10px; color: var(--text-3); line-height: 1.25; }
-
-    .switch {
-      position: relative;
-      width: 32px;
-      height: 18px;
-      flex-shrink: 0;
-    }
-    .switch input {
-      opacity: 0;
-      width: 0;
-      height: 0;
-      position: absolute;
-    }
-    .slider {
-      position: absolute;
-      inset: 0;
-      border-radius: 999px;
-      background: #272B36;
-      border: 1px solid rgba(255,255,255,0.08);
-      transition: background 0.18s ease, border-color 0.18s ease;
-    }
-    .slider::before {
-      content: "";
-      position: absolute;
-      width: 12px;
-      height: 12px;
-      left: 2px;
-      top: 2px;
-      border-radius: 50%;
-      background: #9CA3B2;
-      transition: transform 0.18s ease, background 0.18s ease;
-    }
-    .switch input:checked + .slider {
-      background: #F4F5F7;
-      border-color: #FFFFFF;
-    }
-    .switch input:checked + .slider::before {
-      transform: translateX(14px);
-      background: #0C0D10;
-    }
-
-    #btn-save-cfg {
-      height: 31px;
-      width: 100%;
-      border-radius: 9px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-      color: var(--text);
-      font-family: var(--font-sans);
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: background 0.15s, border-color 0.15s;
     }
-    #btn-save-cfg:hover {
-      background: var(--surface-hover);
-      border-color: rgba(255, 255, 255, 0.25);
-    }
+    .add-provider-btn:hover { background: var(--bg-elev); color: var(--text); }
 
-    /* 3-Row Media Import Panel */
-    .media-panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
+    /* Auto Compressor Card */
+    .compress-card {
+      background: var(--bg-elev);
+      border-radius: 10px;
       padding: 11px;
       display: flex;
       flex-direction: column;
       gap: 9px;
     }
-    .media-row-top {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .media-btn {
-      height: 35px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.14s, border-color 0.14s, opacity 0.14s;
-    }
-    .media-btn:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: var(--border-strong);
-    }
-    .media-btn:disabled { opacity: 0.44; cursor: not-allowed; }
-    .media-btn.is-active {
-      border-color: rgba(244, 114, 182, 0.5);
-      color: #FBCFE8;
-    }
-    .media-url-box {
+    .compress-thresh-row {
       display: flex;
       align-items: center;
       gap: 6px;
+    }
+    .compress-num-inp {
+      width: 78px;
+      height: 33px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--hairline);
       background: var(--bg);
-      border: 1px solid var(--border-strong);
-      border-radius: 9px;
-      padding: 4px 4px 4px 11px;
-      height: 38px;
-      transition: border-color 0.15s;
-    }
-    .media-url-box:focus-within {
-      border-color: rgba(244, 114, 182, 0.55);
-    }
-    #media-url-input {
-      flex: 1;
-      min-width: 0;
-      background: transparent;
-      border: none;
       color: var(--text);
-      font-family: var(--font-sans);
+      font-family: var(--font-mono);
       font-size: 12.5px;
       outline: none;
     }
-    #media-url-input::placeholder { color: var(--text-3); }
-    #btn-media-fetch {
-      height: 28px;
-      padding: 0 13px;
+    .compress-num-inp:focus { border-color: var(--hairline-strong); }
+    .compress-unit-sel {
+      height: 33px;
+      padding: 0 8px;
       border-radius: 7px;
-      border: none;
-      background: #F4F5F7;
-      color: #0B0C10;
+      border: 1px solid var(--hairline);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 650;
+      outline: none;
       cursor: pointer;
-      white-space: nowrap;
     }
-    #btn-media-fetch:disabled { opacity: 0.5; cursor: not-allowed; }
-    #btn-media-fetch.is-cancel {
-      background: rgba(248, 113, 113, 0.18);
-      color: #FCA5A5;
-      border: 1px solid rgba(248, 113, 113, 0.48);
-    }
-    #btn-media-fetch.is-cancel:hover:not(:disabled) {
-      background: rgba(248, 113, 113, 0.28);
-      border-color: rgba(248, 113, 113, 0.72);
-    }
-    .media-row-mid {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .media-check-all {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 0 11px;
-      height: 35px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text-2);
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      user-select: none;
-      white-space: nowrap;
-    }
-    .media-check-all input,
-    .media-chip input {
-      accent-color: #F472B6;
-      width: 15px;
-      height: 15px;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    #btn-media-insert {
-      flex: 1;
-      height: 35px;
-      border-radius: 9px;
-      border: 1px solid rgba(244, 114, 182, 0.36);
-      background: rgba(244, 114, 182, 0.14);
-      color: #FCE7F3;
-      font-family: var(--font-sans);
-      font-size: 12.5px;
-      font-weight: 650;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      cursor: pointer;
-      transition: background 0.14s, border-color 0.14s, opacity 0.14s;
-    }
-    #btn-media-insert:hover:not(:disabled) {
-      background: rgba(244, 114, 182, 0.24);
-      border-color: rgba(244, 114, 182, 0.56);
-    }
-    #btn-media-insert:disabled { opacity: 0.42; cursor: not-allowed; }
-    .media-row-items {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .media-chip {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 8px 10px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: rgba(0, 0, 0, 0.24);
-      cursor: pointer;
-      user-select: none;
-      transition: border-color 0.14s, background 0.14s, opacity 0.14s;
-      min-width: 0;
-    }
-    .media-chip:hover:not(.is-empty) {
-      border-color: var(--border-strong);
-      background: rgba(255, 255, 255, 0.04);
-    }
-    .media-chip.is-empty {
-      opacity: 0.46;
-      cursor: default;
-    }
-    .media-chip-text {
+    .compress-meter {
       display: flex;
       flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-      flex: 1;
+      gap: 4px;
     }
-    .media-chip-name {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .media-chip-sub {
-      display: inline-flex;
+    .compress-meter-row {
+      display: flex;
       align-items: center;
-      gap: 5px;
-      min-width: 0;
-    }
-    .media-chip-size {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
-      color: var(--text-3);
-      white-space: nowrap;
-    }
-    .media-loc-btn {
-      width: 20px;
-      height: 18px;
-      padding: 0;
-      border-radius: 5px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--text-2);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background 0.14s, color 0.14s, border-color 0.14s;
-    }
-    .media-loc-btn:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.22);
-      color: var(--text);
-    }
-    .media-loc-btn:disabled {
-      opacity: 0.28;
-      cursor: default;
-    }
-    .media-chip-actions {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      flex-shrink: 0;
-    }
-    .media-play-btn {
-      width: 26px;
-      height: 26px;
-      padding: 0;
-      border-radius: 7px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-      color: var(--text);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.1s;
-    }
-    .media-play-btn:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: rgba(244, 114, 182, 0.55);
-      color: #FCE7F3;
-    }
-    .media-play-btn:active:not(:disabled) { transform: scale(0.93); }
-    .media-play-btn:disabled {
-      opacity: 0.28;
-      cursor: default;
-    }
-    .media-play-btn.is-playing {
-      background: rgba(244, 114, 182, 0.22);
-      border-color: rgba(244, 114, 182, 0.65);
-      color: #FBCFE8;
-      box-shadow: 0 0 8px rgba(244, 114, 182, 0.25);
-    }
-    .media-audio-bar {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      padding: 5px 9px;
-      border-radius: 8px;
-      background: rgba(0, 0, 0, 0.34);
-      border: 1px solid rgba(244, 114, 182, 0.22);
-    }
-    .media-audio-bar.show { display: flex; }
-    .media-audio-time {
-      font-family: var(--font-mono);
-      font-size: 10.5px;
+      justify-content: space-between;
+      font-size: 11px;
       color: var(--text-2);
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      flex-shrink: 0;
     }
-    #media-audio-seek {
-      flex: 1;
-      min-width: 0;
+    .compress-bar-bg {
       height: 4px;
-      accent-color: #F472B6;
-      cursor: pointer;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
     }
-    #btn-audio-stop {
-      width: 18px;
-      height: 18px;
+    .compress-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: var(--ok);
+      transition: width 0.25s ease, background 0.2s ease;
+    }
+    .compress-bar-fill.warn { background: var(--warn); }
+    .compress-warn-tip {
+      display: none;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--warn-bg);
+      color: #FDE68A;
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+    .compress-warn-tip.show { display: block; }
+    .compress-warn-tip.danger {
+      background: var(--err-bg);
+      color: #FECACA;
+    }
+
+    /* General Settings */
+    .settings-block { display: flex; flex-direction: column; gap: 11px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .field-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+    .chip-group { display: flex; gap: 4px; }
+    .chip { border: none; background: var(--bg-elev); color: var(--text-2); font-size: 11px; padding: 2px 7px; border-radius: 5px; cursor: pointer; }
+    .chip:hover { background: var(--bg-hover); color: var(--text); }
+    .input {
+      height: 35px;
+      width: 100%;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      outline: none;
+    }
+    .input:focus { border-color: var(--hairline-strong); }
+    .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg-elev); padding: 3px; border-radius: 8px; }
+    .seg-btn {
+      height: 30px;
       border: none;
-      border-radius: 5px;
+      border-radius: 6px;
       background: transparent;
-      color: var(--text-3);
-      font-size: 13px;
-      line-height: 1;
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 600;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 6px;
       cursor: pointer;
-      flex-shrink: 0;
     }
-    #btn-audio-stop:hover {
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text);
+    .seg-btn.active { background: var(--bg-active); color: var(--text); }
+    .seg-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .toggle-list { display: flex; flex-direction: column; gap: 9px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+    .toggle-text { display: flex; flex-direction: column; gap: 1px; }
+    .toggle-title { font-size: 12.5px; font-weight: 500; color: var(--text); }
+    .toggle-sub { font-size: 11px; color: var(--text-3); }
+    .switch { position: relative; width: 34px; height: 19px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; border-radius: 999px; background: var(--bg-active); transition: background 0.16s ease; }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 13px;
+      height: 13px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: var(--text-2);
+      transition: transform 0.16s ease, background 0.16s ease;
     }
-    .media-meta-line {
+    .switch input:checked + .slider { background: #3B82F6; }
+    .switch input:checked + .slider::before { transform: translateX(15px); background: #FFFFFF; }
+
+    #btn-save-cfg {
+      height: 38px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: var(--accent-btn);
+      color: #F3F4F8;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    #btn-save-cfg:hover { background: var(--accent-btn-hover); }
+
+    /* Shared Result Box */
+    #result-box {
       display: none;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 12.5px;
+      line-height: 1.55;
+      word-break: break-word;
+    }
+    #result-box.warn { background: var(--warn-bg); color: #FDE68A; }
+    #result-box.err { background: var(--err-bg); color: #FECACA; }
+    .res-line + .res-line { margin-top: 4px; }
+    .res-summary { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--hairline); color: var(--text-2); font-size: 12px; }
+    #result-box code { font-family: var(--font-mono); font-size: 11px; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); }
+
+    /* Modals (Add Portal + Model Picker like cc-switch) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(9, 10, 14, 0.76);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 336px;
+      max-height: 84vh;
+      background: #171920;
+      border: 1px solid var(--hairline-strong);
+      border-radius: 13px;
+      padding: 14px;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.62);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .modal-title { font-size: 14px; font-weight: 650; color: var(--text); }
+    .modal-sub { font-size: 11.5px; color: var(--text-3); }
+    .modal-use-cur {
+      border: none;
+      background: var(--bg-active);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .modal-use-cur:hover { background: #343948; }
+    .modal-field { display: flex; flex-direction: column; gap: 4px; }
+    .modal-field label { font-size: 11.5px; color: var(--text-2); }
+    .modal-field input {
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg);
+      color: var(--text);
+      padding: 0 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .modal-field input:focus { border-color: rgba(255, 255, 255, 0.28); }
+    .modal-err { font-size: 12px; color: var(--err); display: none; }
+    .modal-err.show { display: block; }
+    .modal-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; gap: 8px; }
+    .modal-reset { border: none; background: transparent; color: var(--text-3); font-size: 11.5px; cursor: pointer; }
+    .modal-reset:hover { color: var(--text); }
+    .modal-btns { display: flex; gap: 6px; margin-left: auto; }
+    .modal-btn-cancel {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 7px;
+      border: none;
+      background: var(--bg-hover);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal-btn-cancel:hover { color: var(--text); }
+    .modal-btn-save {
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--accent-btn);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .modal-btn-save:hover { background: var(--accent-btn-hover); }
+
+    /* Model Picker List (cc-switch style) */
+    .model-search-box {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 35px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg);
+    }
+    .model-search-box input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .model-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .model-row {
+      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      font-size: 11.5px;
-      color: var(--text-2);
-      padding: 0 2px;
-    }
-    .media-meta-line.show { display: flex; }
-    .media-meta-title {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      min-width: 0;
-    }
-    #btn-media-clear {
-      border: none;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
       background: transparent;
-      color: var(--text-3);
-      font-size: 10.5px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      text-align: left;
       cursor: pointer;
-      white-space: nowrap;
+      transition: background 0.12s ease;
     }
-    #btn-media-clear:hover { color: var(--text); }
+    .model-row:hover { background: var(--bg-hover); }
+    .model-row.selected {
+      background: var(--bg-active);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #FFFFFF;
+    }
+    .model-row-check {
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 10px;
+      color: transparent;
+    }
+    .model-row.selected .model-row-check {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #0B1210;
+    }
+    .model-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <!-- Top Bar -->
-    <div class="header">
-      <div class="brand">
-        <div class="brand-mark">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
-            <defs>
-              <linearGradient id="hStar" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#F472B6"/>
-                <stop offset="100%" stop-color="#FBBF24"/>
-              </linearGradient>
-            </defs>
-            <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="url(#hStar)"/>
-          </svg>
-        </div>
-        <span class="brand-name">哈基米记忆桥</span>
+  <div class="app">
+    <header class="topbar">
+      <div class="nav-tabs" role="tablist">
+        <button type="button" id="tab-memory" class="nav-tab active" role="tab" aria-selected="true">记忆桥</button>
+        <button type="button" id="tab-media" class="nav-tab" role="tab" aria-selected="false">提视频<span id="media-tab-badge" class="tab-badge"></span></button>
+        <button type="button" id="tab-config" class="nav-tab" role="tab" aria-selected="false">API / 设置<span id="cfg-tab-badge" class="tab-badge"></span></button>
       </div>
-      <div class="header-right">
-        <span class="status-chip">
-          <span id="bridge-dot" class="dot"></span>
-          <span id="mem0-pill">检测中</span>
-        </span>
-        <button id="btn-gear" class="icon-btn" title="绑定路径与同步设置">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
-            <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
-            <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
-            <line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Active Session Context -->
-    <div class="session-card">
-      <div class="session-top">
-        <span class="platform-tag" id="platform-tag">SCAN</span>
-        <div class="session-title" id="chat-title">正在读取当前会话...</div>
-      </div>
-      <div class="session-meta" id="chat-meta">支持 Gemini · ChatGPT · Claude · 豆包 · DeepSeek</div>
-    </div>
-
-    <!-- Primary Actions -->
-    <div class="actions">
-      <button id="btn-pack" class="btn btn-primary">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>
-        </svg>
-        <span id="pack-label">打包 .md</span>
-      </button>
-      <button id="btn-inject" class="btn btn-secondary">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" fill="url(#hStar)"/>
-        </svg>
-        <span id="inject-label">注入记忆</span>
-      </button>
-    </div>
-
-    <!-- Spotlight Recall Bar -->
-    <div class="recall-bar">
-      <span class="recall-icon">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
+      <span class="health-chip" id="health-chip" title="本地记忆桥服务状态">
+        <span id="bridge-dot" class="dot"></span>
+        <span id="mem0-pill">检测中</span>
       </span>
-      <input type="text" id="recall-input" placeholder="搜旧事关键词，留空读输入框" />
-      <button id="btn-recall">捞星盘</button>
-    </div>
+    </header>
 
-    <!-- 3-Row Media Import Panel (Link / Local MP4 -> Check -> Attach to Chat) -->
-    <div class="media-panel">
-      <div class="media-row-top">
-        <button type="button" id="btn-media-url-toggle" class="media-btn" title="填入当前网页视频链接（或在下方直接粘贴）">填入当前页链接</button>
-        <button type="button" id="btn-media-local" class="media-btn">导入视频.mp4</button>
-      </div>
-      <div id="media-url-box" class="media-url-box">
-        <input type="text" id="media-url-input" placeholder="粘贴 B 站 / YouTube / 抖音视频链接或分享口令..." />
-        <button type="button" id="btn-media-fetch">提取</button>
-      </div>
-      <div class="media-row-mid">
-        <label class="media-check-all" title="全选 / 全不选">
-          <input type="checkbox" id="media-check-all" disabled />
-          <span>全选</span>
-        </label>
-        <button type="button" id="btn-media-insert" disabled>确认填入聊天</button>
-      </div>
-      <div class="media-row-items">
-        <div class="media-chip is-empty" id="media-chip-video" role="group">
-          <div class="media-chip-text">
-            <span class="media-chip-name">视频.mp4</span>
-            <span class="media-chip-sub">
-              <span class="media-chip-size" id="media-video-size">待导入</span>
-              <button type="button" class="media-loc-btn" id="btn-reveal-video" title="打开文件所在位置" disabled>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-                </svg>
-              </button>
-            </span>
+    <main class="content">
+      <!-- TAB 1: Memory Bridge & Vendor Switcher -->
+      <div id="pane-memory" class="view-pane active">
+        <section class="portal-section" id="portal-section" aria-label="模型厂商">
+          <div class="sec-row">
+            <span class="sec-heading">模型厂商</span>
+            <button type="button" id="btn-portal-toggle" class="sec-link">收起</button>
           </div>
-          <div class="media-chip-actions">
-            <input type="checkbox" id="media-chk-video" disabled />
+          <div class="portal-grid" id="portal-grid"></div>
+        </section>
+
+        <div class="divider"></div>
+
+        <!-- At-a-glance API & Failover Status Strip -->
+        <div class="status-strip" id="api-status-strip">
+          <div class="status-strip-main" id="api-status-jump" title="点此打开 API 多线路防灾配置">
+            <div class="status-strip-top">
+              <span id="api-dot" class="dot"></span>
+              <span id="api-status-title" class="status-strip-label">检测摘要 API...</span>
+            </div>
+            <div id="api-status-sub" class="status-strip-sub">读取中转站与防灾线路...</div>
+          </div>
+          <div class="status-strip-actions">
+            <button type="button" id="btn-quick-test-api" class="mini-btn" title="立刻测试当前 API 通不通">测速</button>
           </div>
         </div>
-        <div class="media-chip is-empty" id="media-chip-audio" role="group">
-          <div class="media-chip-text">
-            <span class="media-chip-name">音频.mp3</span>
-            <span class="media-chip-sub">
-              <span class="media-chip-size" id="media-audio-size">待导入</span>
-              <button type="button" class="media-loc-btn" id="btn-reveal-audio" title="打开文件所在位置" disabled>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-                </svg>
-              </button>
-            </span>
+
+        <section class="console-block" aria-label="当前会话记忆状态">
+          <div class="session-block">
+            <div class="session-head">
+              <div class="session-id">
+                <span class="platform-tag" id="platform-tag">SCAN</span>
+                <div class="session-title" id="chat-title">正在读取当前会话...</div>
+              </div>
+              <span class="sync-live-pill" id="sync-live-pill">
+                <span class="sync-live-dot"></span>
+                <span id="sync-live-text">检测中</span>
+              </span>
+            </div>
+            <div class="session-meta" id="chat-meta">支持 Gemini · AI Studio · DeepSeek · Kimi 等</div>
           </div>
-          <div class="media-chip-actions">
-            <button type="button" class="media-play-btn" id="btn-play-audio" title="播放 / 暂停音频" disabled>
-              <svg id="icon-audio-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="6,4 20,12 6,20"/>
+
+          <div class="actions">
+            <button type="button" id="btn-inject" class="btn btn-primary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9L12 3z"/>
               </svg>
-              <svg id="icon-audio-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none">
-                <rect x="5" y="4" width="5" height="16" rx="1"/>
-                <rect x="14" y="4" width="5" height="16" rx="1"/>
-              </svg>
+              <span id="inject-label">注入记忆</span>
             </button>
-            <input type="checkbox" id="media-chk-audio" disabled />
+            <button type="button" id="btn-pack" class="btn btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>
+              </svg>
+              <span id="pack-label">打包 .md</span>
+            </button>
+          </div>
+
+          <div class="recall-bar">
+            <span class="recall-icon">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+            </span>
+            <input type="text" id="recall-input" placeholder="搜旧记忆关键词，留空读输入框" />
+            <button type="button" id="btn-recall">捞星盘</button>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
+        <!-- Recent Saved Memory Feed (Instant visual confirmation) -->
+        <section aria-label="最近已存记忆">
+          <div class="sec-row">
+            <span class="sec-heading">最近已存记忆</span>
+            <div style="display:inline-flex;align-items:center;gap:6px">
+              <span id="home-compress-hint" class="sec-link" style="cursor:pointer" title="点击去配置自动记忆压缩">压缩待检</span>
+              <button type="button" id="btn-refresh-recent" class="sec-link">刷新</button>
+            </div>
+          </div>
+          <div id="recent-feed" class="recent-feed">
+            <div class="recent-empty">读取本地记忆记录...</div>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 2: Video / Audio Extractor -->
+      <div id="pane-media" class="view-pane">
+        <section class="media-block" aria-label="视频与音频提取">
+          <div class="media-row-top">
+            <button type="button" id="btn-media-url-toggle" class="media-btn" title="读取当前网页视频链接">填入当前页链接</button>
+            <button type="button" id="btn-media-local" class="media-btn">导入本地 MP4</button>
+          </div>
+
+          <div id="media-url-box" class="media-url-box">
+            <input type="text" id="media-url-input" placeholder="粘贴 B 站 / YouTube / 抖音视频链接..." />
+            <button type="button" id="btn-media-fetch">提取</button>
+          </div>
+
+          <div class="media-row-mid">
+            <label class="media-check-all" title="全选 / 全不选">
+              <input type="checkbox" id="media-check-all" disabled />
+              <span>全选</span>
+            </label>
+            <button type="button" id="btn-media-insert" disabled>确认填入当前聊天</button>
+          </div>
+
+          <div class="media-row-items">
+            <div class="media-chip is-empty" id="media-chip-video" role="group">
+              <div class="media-chip-text">
+                <span class="media-chip-name">视频.mp4</span>
+                <span class="media-chip-sub">
+                  <span class="media-chip-size" id="media-video-size">待导入</span>
+                  <button type="button" class="media-loc-btn" id="btn-reveal-video" title="打开文件所在位置" disabled>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                    </svg>
+                  </button>
+                </span>
+              </div>
+              <div class="media-chip-actions">
+                <input type="checkbox" id="media-chk-video" disabled />
+              </div>
+            </div>
+
+            <div class="media-chip is-empty" id="media-chip-audio" role="group">
+              <div class="media-chip-text">
+                <span class="media-chip-name">音频.mp3</span>
+                <span class="media-chip-sub">
+                  <span class="media-chip-size" id="media-audio-size">待导入</span>
+                  <button type="button" class="media-loc-btn" id="btn-reveal-audio" title="打开文件所在位置" disabled>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                    </svg>
+                  </button>
+                </span>
+              </div>
+              <div class="media-chip-actions">
+                <button type="button" class="media-play-btn" id="btn-play-audio" title="播放 / 暂停音频" disabled>
+                  <svg id="icon-audio-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="6,4 20,12 6,20"/>
+                  </svg>
+                  <svg id="icon-audio-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+                    <rect x="5" y="4" width="5" height="16" rx="1"/>
+                    <rect x="14" y="4" width="5" height="16" rx="1"/>
+                  </svg>
+                </button>
+                <input type="checkbox" id="media-chk-audio" disabled />
+              </div>
+            </div>
+          </div>
+
+          <div id="media-audio-bar" class="media-audio-bar">
+            <span class="media-audio-time" id="media-audio-time">0:00 / 0:00</span>
+            <input type="range" id="media-audio-seek" min="0" max="100" value="0" step="0.1" />
+            <button type="button" id="btn-audio-stop" title="停止试听">×</button>
+          </div>
+
+          <div id="media-meta-line" class="media-meta-line">
+            <span class="media-meta-title" id="media-meta-title"></span>
+            <button type="button" id="btn-media-clear">清空</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: API Failover Manager + Sync Settings -->
+      <div id="pane-config" class="view-pane">
+        <section aria-label="多线路 API 防灾配置">
+          <div class="sec-row">
+            <span class="sec-heading">摘要 API 线路（按 1 → 2 → 3 自动防灾切换）</span>
+          </div>
+
+          <div id="env-fallback-banner" class="env-fallback-banner" style="display:none;margin-bottom:10px">
+            <div class="env-fallback-info">
+              <span class="env-fallback-title"><span class="dot ok"></span>本机 .env 兜底线路已就绪</span>
+              <span id="env-fallback-sub" class="env-fallback-sub">xyang.cc · gpt-6-luna</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0">
+              <button type="button" id="btn-env-pick-model" class="mini-btn">选模型</button>
+              <button type="button" id="btn-env-test" class="mini-btn">测速</button>
+            </div>
+          </div>
+
+          <div id="provider-list" class="provider-list"></div>
+
+          <button type="button" id="btn-add-provider" class="add-provider-btn" style="margin-top:9px">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>添加中转站 / 备用防灾 Key</span>
+          </button>
+        </section>
+
+        <div class="divider"></div>
+
+        <!-- Dedicated Auto Memory Compressor -->
+        <section aria-label="自动记忆压缩设置">
+          <div class="sec-row">
+            <span class="sec-heading">自动记忆压缩（满阈值自动压成摘要，防热脑包发胖）</span>
+          </div>
+          <div class="compress-card">
+            <label class="toggle-row">
+              <span class="toggle-text">
+                <span class="toggle-title">达到指定体积自动压缩</span>
+                <span class="toggle-sub">原话永远留档硬盘，自动把昨天/前天压成摘要进热脑包</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="cfg-compress-enabled" checked /><span class="slider"></span></span>
+            </label>
+
+            <div class="p-field">
+              <span class="p-label">自动压缩触发阈值（支持 KB / MB）</span>
+              <div class="compress-thresh-row">
+                <input type="number" id="cfg-compress-val" class="compress-num-inp" min="4" max="500" step="1" value="60" />
+                <select id="cfg-compress-unit" class="compress-unit-sel">
+                  <option value="KB">KB</option>
+                  <option value="MB">MB</option>
+                </select>
+                <button type="button" id="btn-compress-save" class="p-btn" style="background:var(--accent-btn);border-color:rgba(255,255,255,0.14);color:#F3F4F8">保存</button>
+                <button type="button" id="btn-compress-now" class="p-btn" style="margin-left:auto">立即压缩</button>
+              </div>
+              <div id="compress-warn-tip" class="compress-warn-tip"></div>
+            </div>
+
+            <div class="compress-meter">
+              <div class="compress-meter-row">
+                <span id="compress-meter-text">检测文件体积...</span>
+                <span id="compress-digest-text">滚动摘要 0 KB</span>
+              </div>
+              <div class="compress-bar-bg"><div id="compress-bar-fill" class="compress-bar-fill"></div></div>
+              <div id="compress-source-text" class="p-label" style="margin-top:2px">来源：C端 + 反重力逐句原文 &amp; C端汇流 → 写入：记忆滚动摘要.md</div>
+            </div>
+
+            <div class="p-field">
+              <span class="p-label">专职压缩模型 API 地址（留空自动复用上方防灾线路）</span>
+              <input type="text" id="cfg-compress-url" class="p-input" placeholder="选填：如 https://xyang.cc" />
+            </div>
+            <div class="p-field">
+              <span class="p-label">专职压缩 API Key（留空自动复用）</span>
+              <div class="p-input-row">
+                <input type="password" id="cfg-compress-key" class="p-input" placeholder="选填：sk-..." />
+                <button type="button" id="btn-compress-key-eye" class="p-btn">显隐</button>
+              </div>
+            </div>
+            <div class="p-field">
+              <span class="p-label">专职压缩模型（留空自动复用）</span>
+              <div class="p-input-row">
+                <input type="text" id="cfg-compress-model" class="p-input" placeholder="选填：如 gpt-6-luna / glm-5.3-flash" />
+                <button type="button" id="btn-compress-pick-model" class="p-btn">获取模型列表</button>
+              </div>
+            </div>
+            <div id="compress-last-info" class="p-status"></div>
+          </div>
+        </section>
+
+        <div class="divider"></div>
+
+        <section class="settings-block" aria-label="记忆存储与同步设置">
+          <div class="field">
+            <div class="field-head">
+              <span class="field-label">绑定日记路径</span>
+              <div class="chip-group">
+                <button type="button" class="chip" id="q-c-diary">C端汇流</button>
+                <button type="button" class="chip" id="q-v2-diary">总汇V2</button>
+              </div>
+            </div>
+            <input type="text" class="input" id="cfg-diary" placeholder="本地日记文件路径（如 data\diary.md）" />
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <span class="field-label">默认兜底模型（未建自定义线路时用）</span>
+            </div>
+            <input type="text" class="input" id="cfg-model" placeholder="gpt-6-luna" />
+          </div>
+
+          <div class="field">
+            <span class="field-label">星盘归属空间</span>
+            <div class="segmented" id="uid-seg">
+              <button type="button" class="seg-btn active" data-uid="hajimi_master">
+                <span class="seg-dot" style="background:#F472B6"></span>哈基米主星盘
+              </button>
+              <button type="button" class="seg-btn" data-uid="luna_master">
+                <span class="seg-dot" style="background:#60A5FA"></span>月酱星盘
+              </button>
+            </div>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <span class="toggle-text">
+                <span class="toggle-title">静默全自动存档</span>
+                <span class="toggle-sub">聊完自动把每句原话写入本地与星盘</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="cfg-auto-sync" checked /><span class="slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-text">
+                <span class="toggle-title">新对话自动挂记忆包</span>
+                <span class="toggle-sub">按平台自动挑选完整/浓缩记忆包</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="cfg-auto-inject" checked /><span class="slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-text">
+                <span class="toggle-title">同步本地星盘</span>
+                <span class="toggle-sub">端口 :8766 离线时自动暂存队列</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="cfg-mem0" checked /><span class="slider"></span></span>
+            </label>
+            <label class="toggle-row">
+              <span class="toggle-text">
+                <span class="toggle-title">同时浏览器下载副本</span>
+                <span class="toggle-sub">本地收件箱外额外保存一份 .md</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="cfg-dl" /><span class="slider"></span></span>
+            </label>
+          </div>
+
+          <button type="button" id="btn-save-cfg">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span>保存全部配置（含多线路防灾 Key）</span>
+          </button>
+        </section>
+      </div>
+
+      <!-- Shared Feedback Box -->
+      <div id="result-box"></div>
+    </main>
+
+    <!-- Modal 1: Custom AI Portal Add -->
+    <div class="modal-backdrop" id="portal-add-modal" role="dialog" aria-modal="true" aria-label="添加快捷传送网址">
+      <div class="modal-card">
+        <div class="modal-head">
+          <span class="modal-title">添加模型网站</span>
+          <button type="button" id="btn-portal-fill-cur" class="modal-use-cur">填入当前页</button>
+        </div>
+        <div class="modal-field">
+          <label for="portal-name-input">名称</label>
+          <input type="text" id="portal-name-input" placeholder="如：Perplexity" maxlength="16" />
+        </div>
+        <div class="modal-field">
+          <label for="portal-url-input">网址</label>
+          <input type="text" id="portal-url-input" placeholder="https://www.perplexity.ai/" />
+        </div>
+        <div class="modal-err" id="portal-modal-err"></div>
+        <div class="modal-foot">
+          <button type="button" id="btn-portal-reset" class="modal-reset" title="恢复内置 13 个默认 AI 站点">恢复默认</button>
+          <div class="modal-btns">
+            <button type="button" id="btn-portal-cancel" class="modal-btn-cancel">取消</button>
+            <button type="button" id="btn-portal-save" class="modal-btn-save">添加</button>
           </div>
         </div>
-      </div>
-      <div id="media-audio-bar" class="media-audio-bar">
-        <span class="media-audio-time" id="media-audio-time">0:00 / 0:00</span>
-        <input type="range" id="media-audio-seek" min="0" max="100" value="0" step="0.1" />
-        <button type="button" id="btn-audio-stop" title="停止试听">×</button>
-      </div>
-      <div id="media-meta-line" class="media-meta-line">
-        <span class="media-meta-title" id="media-meta-title"></span>
-        <button type="button" id="btn-media-clear">清空</button>
       </div>
     </div>
 
-    <!-- Result / Toast Box -->
-    <div id="result-box"></div>
-
-    <!-- Settings Drawer -->
-    <div id="settings-panel">
-      <div class="field">
-        <div class="field-head">
-          <span class="field-label">绑定日记总汇路径</span>
-          <div class="chip-group">
-            <button class="chip" id="q-c-diary">C端汇流.md</button>
-            <button class="chip" id="q-v2-diary">记忆总汇V2.txt</button>
+    <!-- Modal 2: cc-switch Style Model Picker -->
+    <div class="modal-backdrop" id="model-picker-modal" role="dialog" aria-modal="true" aria-label="选择模型">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <div class="modal-title">选择模型</div>
+            <div id="model-picker-sub" class="modal-sub">点选要用于摘要整理的模型</div>
+          </div>
+          <button type="button" id="btn-model-picker-refresh" class="tiny-icon-btn" title="重新拉取模型列表">↻</button>
+        </div>
+        <div class="model-search-box">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="text" id="model-picker-search" placeholder="搜索模型..." />
+        </div>
+        <div id="model-picker-err" class="modal-err"></div>
+        <div id="model-picker-list" class="model-list"></div>
+        <div class="modal-foot">
+          <span id="model-picker-count" class="modal-sub"></span>
+          <div class="modal-btns">
+            <button type="button" id="btn-model-picker-cancel" class="modal-btn-cancel">取消</button>
+            <button type="button" id="btn-model-picker-apply" class="modal-btn-save">应用</button>
           </div>
         </div>
-        <input type="text" class="input" id="cfg-diary" placeholder="D:\hajimi\AI（爱）猫猫\C端记忆汇流.md" />
       </div>
-
-      <div class="field">
-        <div class="field-head">
-          <span class="field-label">摘要 Agent 模型</span>
-          <span style="font-size:10.5px;color:var(--text-3)">复用星盘通道</span>
-        </div>
-        <input type="text" class="input" id="cfg-model" placeholder="gpt-6-luna" />
-      </div>
-
-      <div class="field">
-        <span class="field-label">星盘 Mem0 归属空间</span>
-        <div class="segmented" id="uid-seg">
-          <button type="button" class="seg-btn active" data-uid="hajimi_master">
-            <span class="seg-dot" style="background:#F472B6"></span>哈基米主星盘
-          </button>
-          <button type="button" class="seg-btn" data-uid="luna_master">
-            <span class="seg-dot" style="background:#60A5FA"></span>月酱星盘
-          </button>
-        </div>
-      </div>
-
-      <div class="toggle-list">
-        <label class="toggle-row">
-          <span class="toggle-text">
-            <span class="toggle-title">静默全自动存档（免点打包）</span>
-            <span class="toggle-sub">停顿 20 秒或切页自动把每句原话写入 .md 与星盘</span>
-          </span>
-          <span class="switch"><input type="checkbox" id="cfg-auto-sync" checked /><span class="slider"></span></span>
-        </label>
-        <label class="toggle-row">
-          <span class="toggle-text">
-            <span class="toggle-title">新窗自动挂热脑包 .md</span>
-            <span class="toggle-sub">空白对话自动附挂，含今日反重力逐句原文</span>
-          </span>
-          <span class="switch"><input type="checkbox" id="cfg-auto-inject" checked /><span class="slider"></span></span>
-        </label>
-        <label class="toggle-row">
-          <span class="toggle-text">
-            <span class="toggle-title">同步星盘 Mem0</span>
-            <span class="toggle-sub">端口 :8766 离线时自动入本地队列</span>
-          </span>
-          <span class="switch"><input type="checkbox" id="cfg-mem0" checked /><span class="slider"></span></span>
-        </label>
-        <label class="toggle-row">
-          <span class="toggle-text">
-            <span class="toggle-title">同时浏览器下载副本</span>
-            <span class="toggle-sub">本地收件箱外额外保存一份 .md</span>
-          </span>
-          <span class="switch"><input type="checkbox" id="cfg-dl" /><span class="slider"></span></span>
-        </label>
-      </div>
-
-      <button id="btn-save-cfg">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"/>
-        </svg>
-        <span>保存绑定设置</span>
-      </button>
     </div>
   </div>
 
