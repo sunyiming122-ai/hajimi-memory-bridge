@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "哈基米记忆桥 · 打包 & 自动注入",
-  "version": "1.7.0",
+  "version": "1.7.4",
   "description": "Chrome 常驻 AI 传送侧边栏 + 静默全自动双向逐句记忆桥（C端 ↔ 反重力 T3 Code）+ 视频链接/本地MP4一键抽音。",
   "icons": {
     "16": "icons/icon16.png",
@@ -34,23 +34,8 @@
   "host_permissions": [
     "http://127.0.0.1:8769/*",
     "http://127.0.0.1:8766/*",
-    "https://gemini.google.com/*",
-    "https://aistudio.google.com/*",
-    "https://chatgpt.com/*",
-    "https://chat.openai.com/*",
-    "https://claude.ai/*",
-    "https://www.doubao.com/*",
-    "https://chat.deepseek.com/*",
-    "https://www.kimi.com/*",
-    "https://kimi.com/*",
-    "https://kimi.moonshot.cn/*",
-    "https://www.qianwen.com/*",
-    "https://yuanbao.tencent.com/*",
-    "https://grok.com/*",
-    "https://chatglm.cn/*",
-    "https://yiyan.baidu.com/*",
-    "https://ernie.baidu.com/*",
-    "https://metaso.cn/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "content_scripts": [
     {
@@ -71,7 +56,19 @@
         "https://chatglm.cn/*",
         "https://yiyan.baidu.com/*",
         "https://ernie.baidu.com/*",
-        "https://metaso.cn/*"
+        "https://metaso.cn/*",
+        "https://chat.mistral.ai/*",
+        "https://chat.z.ai/*",
+        "https://notebooklm.google.com/*",
+        "https://agent.minimaxi.com/*",
+        "https://chat.minimax.io/*",
+        "https://www.minimaxi.com/*",
+        "https://hailuoai.com/*",
+        "https://arena.ai/*",
+        "https://lmarena.ai/*",
+        "https://www.perplexity.ai/*",
+        "https://poe.com/*",
+        "https://chat.stepfun.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

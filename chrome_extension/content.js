@@ -2,7 +2,7 @@
 // Supports: Gemini, ChatGPT, Claude, Doubao, DeepSeek (with graceful fallback)
 
 (() => {
-  const BRIDGE_SCRIPT_VER = '1.5.0';
+  const BRIDGE_SCRIPT_VER = '1.7.1';
   if (window.__HAJIMI_C_BRIDGE_VER === BRIDGE_SCRIPT_VER) return;
   window.__HAJIMI_C_BRIDGE_VER = BRIDGE_SCRIPT_VER;
   window.__HAJIMI_C_BRIDGE_LOADED = true;
@@ -22,6 +22,14 @@
     if (h.includes('chatglm.cn')) return 'chatglm';
     if (h.includes('yiyan.baidu.com') || h.includes('ernie.baidu.com')) return 'yiyan';
     if (h.includes('metaso.cn')) return 'metaso';
+    if (h.includes('chat.mistral.ai') || h.includes('mistral.ai')) return 'mistral';
+    if (h.includes('chat.z.ai') || h === 'z.ai') return 'zai';
+    if (h.includes('notebooklm.google.com')) return 'notebooklm';
+    if (h.includes('minimaxi.com') || h.includes('minimax.io') || h.includes('hailuoai.com')) return 'minimax';
+    if (h.includes('arena.ai') || h.includes('lmarena.ai')) return 'arena';
+    if (h.includes('perplexity.ai')) return 'perplexity';
+    if (h.includes('poe.com')) return 'poe';
+    if (h.includes('stepfun.com')) return 'stepfun';
     return 'web';
   }
 
@@ -52,7 +60,7 @@
       const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
     } else if (platform === 'yuanbao') {
-      const m = p.match(/\/chat\/[^/]+\/([a-zA-Z0-9_-]+)/);
+      const m = p.match(/\/chat\/[^/]+\/([a-zA-Z0-9_-]+)/) || p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
     } else if (platform === 'grok') {
       const m = p.match(/\/c\/([a-zA-Z0-9_-]+)/);
@@ -65,6 +73,27 @@
       if (m) return m[1];
     } else if (platform === 'metaso') {
       const m = p.match(/\/search\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'mistral') {
+      const m = p.match(/\/(?:chat|work)\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'zai') {
+      const m = p.match(/\/c\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'notebooklm') {
+      const m = p.match(/\/notebook\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'minimax') {
+      const m = p.match(/\/(?:chat|agent)\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'perplexity') {
+      const m = p.match(/\/search\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'poe') {
+      const m = p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
+      if (m) return m[1];
+    } else if (platform === 'stepfun') {
+      const m = p.match(/\/chats\/([a-zA-Z0-9_-]+)/) || p.match(/\/chat\/([a-zA-Z0-9_-]+)/);
       if (m) return m[1];
     }
     return 'page_' + btoa(unescape(encodeURIComponent((location.pathname + '_' + document.title).slice(0, 48)))).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
@@ -80,11 +109,17 @@
     if (platform === 'deepseek') return p === '/' || p === '/a/chat';
     if (platform === 'kimi') return p === '/' || p === '/chat';
     if (platform === 'qianwen') return p === '/' || p === '/chat';
-    if (platform === 'yuanbao') return p === '/' || p === '/chat';
+    if (platform === 'yuanbao') return p === '/' || p === '/chat' || /^\/chat\/[^/]+$/.test(p);
     if (platform === 'grok') return p === '/';
     if (platform === 'chatglm') return p === '/' || p === '/main/alltoolsdetail';
     if (platform === 'yiyan') return p === '/';
     if (platform === 'metaso') return p === '/';
+    if (platform === 'mistral') return p === '/' || p === '/chat' || p === '/work';
+    if (platform === 'zai') return p === '/';
+    if (platform === 'minimax') return p === '/' || p === '/chat';
+    if (platform === 'arena') return p === '/';
+    if (platform === 'perplexity') return p === '/';
+    if (platform === 'stepfun') return p === '/' || p === '/chats';
     return false;
   }
 
@@ -272,9 +307,9 @@
       }
     }
     if (platform === 'yuanbao') {
-      const items = document.querySelectorAll('.agent-chat__list__item, [class*="agent-chat__bubble"]');
+      const items = document.querySelectorAll('.agent-chat__list__item, [class*="agent-chat__bubble"], [class*="hyc-component-list__item"]');
       if (items.length > 0) {
-        const filtered = Array.from(items).filter((el) => !el.parentElement || !el.parentElement.closest('.agent-chat__list__item'));
+        const filtered = Array.from(items).filter((el) => !el.parentElement || !el.parentElement.closest('.agent-chat__list__item, [class*="hyc-component-list__item"]'));
         filtered.forEach((n) => {
           const cls = (n.className || '').toString().toLowerCase();
           const isUser = cls.includes('human') || cls.includes('user') || Boolean(n.querySelector('[class*="human"], [class*="user"]'));
@@ -285,11 +320,12 @@
       }
     }
     if (platform === 'qianwen') {
-      const items = document.querySelectorAll('[class*="questionItem"], [class*="answerItem"]');
+      const items = document.querySelectorAll('[class*="questionItem"], [class*="answerItem"], [class*="chat-item"]');
       if (items.length > 0) {
-        items.forEach((n) => {
+        const filtered = Array.from(items).filter((el) => !el.parentElement || !el.parentElement.closest('[class*="questionItem"], [class*="answerItem"]'));
+        filtered.forEach((n) => {
           const cls = (n.className || '').toString().toLowerCase();
-          const isUser = cls.includes('question');
+          const isUser = cls.includes('question') || cls.includes('user');
           const inner = n.querySelector('.tongyi-markdown, .markdown, [class*="content"]') || n;
           turns.push({ role: isUser ? 'user' : 'assistant', node: inner, mediaNode: n });
         });
@@ -307,13 +343,61 @@
         if (turns.length > 0) return turns;
       }
     }
-    const generic = Array.from(document.querySelectorAll('article, [role="listitem"], .message, .chat-message, [class*="chat-item"], [class*="message-item"], [class*="dialogue-item"]'));
+    if (platform === 'mistral') {
+      const items = document.querySelectorAll('[data-message-author-role], [data-testid*="message"], [data-message-id]');
+      if (items.length > 0) {
+        const top = Array.from(items).filter((el) => !el.closest('nav, aside') && !Array.from(items).some((o) => o !== el && o.contains(el)));
+        top.forEach((n, idx) => {
+          const attr = (n.getAttribute('data-message-author-role') || n.getAttribute('data-testid') || '').toLowerCase();
+          const cls = (n.className || '').toString().toLowerCase();
+          const isUser = attr.includes('user') || cls.includes('user') || cls.includes('justify-end') || (!attr.includes('assistant') && idx % 2 === 0);
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    if (platform === 'zai' || platform === 'chatglm') {
+      const items = document.querySelectorAll('[id^="message-"], .chat-user, .chat-assistant, [class*="user-message"], [class*="assistant-message"], .markdown-prose');
+      if (items.length > 0) {
+        const top = Array.from(items).filter((el) => !el.closest('nav, aside') && !Array.from(items).some((o) => o !== el && o.contains(el)));
+        top.forEach((n, idx) => {
+          const cls = ((n.className || '') + ' ' + (n.id || '')).toLowerCase();
+          const isUser = cls.includes('user') || cls.includes('human') || cls.includes('question') || (!cls.includes('assistant') && !cls.includes('markdown-prose') && idx % 2 === 0);
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    if (platform === 'notebooklm') {
+      const items = document.querySelectorAll('chat-message, .from-user-container, .to-user-container, [class*="message-card"]');
+      if (items.length > 0) {
+        const top = Array.from(items).filter((el) => !Array.from(items).some((o) => o !== el && o.contains(el)));
+        top.forEach((n, idx) => {
+          const cls = ((n.className || '') + ' ' + (n.innerHTML.slice(0, 120))).toLowerCase();
+          const isUser = cls.includes('from-user') || cls.includes('user-query') || (!cls.includes('to-user') && idx % 2 === 0);
+          turns.push({ role: isUser ? 'user' : 'assistant', node: n, mediaNode: n });
+        });
+        if (turns.length > 0) return turns;
+      }
+    }
+    const scope = document.querySelector('main, [role="main"]') || document.body;
+    const generic = Array.from(scope.querySelectorAll(
+      '[data-message-author-role], [data-message-id], [data-testid*="message"], [data-role="user"], [data-role="assistant"], ' +
+      'article, .message, .chat-message, [class*="chat-item"], [class*="message-item"], [class*="dialogue-item"], ' +
+      '[class*="message-bubble"], [class*="chat-turn"], [class*="conversation-turn"], .markdown-body, .prose'
+    )).filter((el) => {
+      if (el.closest('nav, aside, header, footer, [role="navigation"], [role="dialog"]')) return false;
+      if (el.offsetParent === null) return false;
+      const txt = (el.innerText || '').trim();
+      return txt.length >= 2;
+    });
     const topGeneric = generic.filter((el) => !generic.some((other) => other !== el && other.contains(el)));
     topGeneric.forEach((n, idx) => {
-      const cls = (n.className || '').toString().toLowerCase();
-      const role = cls.includes('user') || cls.includes('human') || cls.includes('send') || cls.includes('question')
-        ? 'user'
-        : (cls.includes('assistant') || cls.includes('model') || cls.includes('bot') || cls.includes('answer') ? 'assistant' : (idx % 2 === 0 ? 'user' : 'assistant'));
+      const attr = (n.getAttribute('data-message-author-role') || n.getAttribute('data-role') || n.getAttribute('data-testid') || '').toLowerCase();
+      const cls = ((n.className || '') + ' ' + (n.parentElement ? n.parentElement.className || '' : '')).toLowerCase();
+      const isUser = attr.includes('user') || cls.includes('user') || cls.includes('human') || cls.includes('send') || cls.includes('question') || cls.includes('justify-end') || cls.includes('items-end');
+      const isAsst = attr.includes('assistant') || attr.includes('model') || cls.includes('assistant') || cls.includes('model') || cls.includes('bot') || cls.includes('answer') || cls.includes('markdown') || cls.includes('prose');
+      const role = isUser ? 'user' : (isAsst ? 'assistant' : (idx % 2 === 0 ? 'user' : 'assistant'));
       turns.push({ role, node: n, mediaNode: n });
     });
     return turns;
@@ -353,6 +437,16 @@
   // ===========================================================================
   // INPUT EDITOR & ATTACHMENT INJECTION HELPERS (NEVER CLICKS SEND!)
   // ===========================================================================
+  function isLikelySearchInput(el) {
+    if (!el) return true;
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type === 'search' || type === 'hidden' || type === 'checkbox' || type === 'radio') return true;
+    const hint = `${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''} ${el.name || ''} ${el.id || ''}`.toLowerCase();
+    if (el.closest('nav, aside, header, [role="search"]')) return true;
+    if (/(^|\s)(search|搜索历史|搜索对话|查找)/.test(hint) && !/(ask|prompt|message|type|输入|提问|发消息)/.test(hint)) return true;
+    return false;
+  }
+
   function findChatEditor() {
     const selectors = [
       'rich-textarea .ql-editor[contenteditable="true"]',
@@ -362,14 +456,27 @@
       'textarea[aria-label*="Type something"]',
       '#prompt-textarea',
       'div.ProseMirror[contenteditable="true"]',
+      '.tiptap[contenteditable="true"]',
+      '[data-lexical-editor="true"]',
       'textarea[data-testid="chat_input_input"]',
+      'div[contenteditable="true"][role="textbox"]',
+      '[contenteditable="true"][data-placeholder]',
       'textarea[placeholder]',
-      '[contenteditable="true"][role="textbox"]',
+      '[contenteditable="true"]',
       'textarea',
     ];
+    const candidates = [];
     for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (el && el.offsetParent !== null) return el;
+      for (const el of document.querySelectorAll(sel)) {
+        if (el.offsetParent === null || isLikelySearchInput(el)) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 120 || rect.height < 18) continue;
+        candidates.push({ el, score: rect.width * Math.min(rect.height, 200) + rect.top * 4 });
+      }
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.score - a.score);
+        return candidates[0].el;
+      }
     }
     return document.querySelector('[contenteditable="true"], textarea');
   }
@@ -419,11 +526,21 @@
   function findCompatibleFileInput() {
     const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
     if (!inputs.length) return null;
-    // ONLY pick inputs that accept markdown/text or all files — NEVER pick image-only inputs!
-    return inputs.find((inp) => {
+    const exact = inputs.find((inp) => {
       const acc = (inp.getAttribute('accept') || '').toLowerCase().trim();
       if (!acc || acc.includes('*/*') || acc.includes('.md') || acc.includes('.txt') || acc.includes('text/')) return true;
       return false;
+    });
+    if (exact) return exact;
+    return inputs.find((inp) => {
+      const acc = (inp.getAttribute('accept') || '').toLowerCase().trim();
+      if (!acc) return true;
+      const parts = acc.split(',').map((s) => s.trim()).filter(Boolean);
+      const onlyMedia = parts.length > 0 && parts.every((p) =>
+        p.startsWith('image/') || p.startsWith('video/') || p.startsWith('audio/') ||
+        /\.(png|jpe?g|webp|gif|bmp|svg|mp4|mov|webm|mp3|wav|m4a)$/.test(p)
+      );
+      return !onlyMedia;
     }) || null;
   }
 
@@ -583,33 +700,55 @@
     setTimeout(() => { el.remove(); }, durationMs + 400);
   }
 
+  function pageHasAttachedFilename(filename) {
+    const stem = filename.replace(/\.[^.]+$/, '');
+    const shortStem = stem.slice(0, 12);
+    const bodyText = (document.body && document.body.innerText) || '';
+    if (bodyText.includes(filename) || (shortStem.length >= 6 && bodyText.includes(shortStem))) return true;
+    const chips = document.querySelectorAll('[data-test-id*="file"], [class*="file-card"], [class*="attachment"], [class*="upload-file"], [aria-label*="哈基米"]');
+    for (const c of chips) {
+      const txt = `${c.textContent || ''} ${c.getAttribute('aria-label') || ''}`;
+      if (txt.includes('哈基米') || txt.includes('.md') || txt.includes('.txt')) return true;
+    }
+    return false;
+  }
+
   async function injectHotbrainIntoPage(hotbrain, opts = {}) {
     const editor = findChatEditor();
     if (!editor) {
       return { ok: false, error: '未找到当前页面的聊天输入框，请确认页面已加载完' };
     }
 
-    const filename = hotbrain.filename || '哈基米_今日热脑包.md';
+    const baseFilename = hotbrain.filename || '哈基米_今日热脑包.md';
     const content = hotbrain.content || '';
-    const file = new File([content], filename, { type: 'text/markdown' });
+    let filename = baseFilename;
+    let file = new File([content], filename, { type: 'text/markdown' });
 
     let attachMethod = 'none';
+    let verifiedAttached = false;
 
     // Tier 1: Direct <input type="file"> if mounted
     const fileInput = findCompatibleFileInput();
     if (fileInput) {
       try {
+        const acc = (fileInput.getAttribute('accept') || '').toLowerCase();
+        if (acc && acc.includes('.txt') && !acc.includes('.md') && !acc.includes('*/*')) {
+          filename = baseFilename.replace(/\.md$/i, '.txt');
+          file = new File([content], filename, { type: 'text/plain' });
+        }
         const dt = new DataTransfer();
         dt.items.add(file);
         fileInput.files = dt.files;
         fileInput.dispatchEvent(new Event('input', { bubbles: true }));
         fileInput.dispatchEvent(new Event('change', { bubbles: true }));
         attachMethod = 'file_input';
+        await new Promise((r) => setTimeout(r, 380));
+        verifiedAttached = (fileInput.files && fileInput.files.length > 0) || pageHasAttachedFilename(filename);
       } catch (_) {}
     }
 
-    // Tier 2: Native ClipboardEvent('paste') + DragEvent('drop') on focused editor (works natively on Gemini/ChatGPT/Claude!)
-    if (attachMethod === 'none') {
+    // Tier 2: Native ClipboardEvent('paste') + DragEvent('drop') on focused editor, then VERIFY DOM!
+    if (!verifiedAttached) {
       try {
         editor.focus();
         const dtPaste = new DataTransfer();
@@ -621,19 +760,38 @@
         });
         editor.dispatchEvent(pasteEvt);
 
-        // Also dispatch drop on editor/input container if paste didn't cancel
         if (!pasteEvt.defaultPrevented) {
           const dtDrop = new DataTransfer();
           dtDrop.items.add(file);
-          const dropTarget = editor.closest('form, .input-area, .text-input-field, rich-textarea') || editor;
+          const dropTarget = editor.closest('form, .input-area, .text-input-field, rich-textarea, main') || editor;
           dropTarget.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
           dropTarget.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
           dropTarget.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtDrop }));
-          attachMethod = 'paste_and_drop';
-        } else {
-          attachMethod = 'paste_file';
+        }
+        await new Promise((r) => setTimeout(r, 480));
+        if (pageHasAttachedFilename(filename)) {
+          attachMethod = pasteEvt.defaultPrevented ? 'paste_file' : 'paste_and_drop';
+          verifiedAttached = true;
         }
       } catch (_) {}
+    }
+
+    // Tier 3: Honest inline pure-text fallback when the site blocks programmatic file upload
+    if (!verifiedAttached) {
+      const inlineTxt = hotbrain.inline_text || (content.slice(0, 9000) + '\n\n---\n下面是我要跟你说的话：\n');
+      const okFill = setOrPrependEditorText(editor, inlineTxt, false);
+      if (!okFill) {
+        return { ok: false, error: '当前页面输入框拒绝自动写入，请检查焦点后重试' };
+      }
+      if (opts.showToast !== false) {
+        showToast(`🐾 该站不支持自动挂文件，已直填浓缩记忆（${hotbrain.inline_kb || hotbrain.size_kb} KB），直接打字回车开聊！`, 4200);
+      }
+      return {
+        ok: true,
+        method: 'inline_text',
+        filename: '纯文本浓缩记忆',
+        size_kb: hotbrain.inline_kb || hotbrain.size_kb,
+      };
     }
 
     // Fill gentle 1-line starter hint ONLY if editor is currently empty (never overwrites user typing, never sends!)

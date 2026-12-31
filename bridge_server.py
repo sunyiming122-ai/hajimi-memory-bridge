@@ -25,7 +25,7 @@ COMPRESS_STATE_PATH = os.path.join(ROOT, "compress_state.json")
 PENDING_MEM0_PATH = os.path.join(ROOT, "pending_mem0.json")
 
 DEFAULT_PORT = 8769
-BRIDGE_VERSION = "1.7.0"
+BRIDGE_VERSION = "1.7.1"
 AGY_SYNC_LOCK = threading.Lock()
 MEDIA_LOCK = threading.Lock()
 MEDIA_TASK_LOCK = threading.Lock()
@@ -1822,6 +1822,15 @@ COMPACT_HOTBRAIN_PLATFORMS = {
     "chatglm",
     "yiyan",
     "metaso",
+    "mistral",
+    "zai",
+    "minimax",
+    "notebooklm",
+    "arena",
+    "perplexity",
+    "poe",
+    "stepfun",
+    "web",
 }
 
 
@@ -1988,6 +1997,28 @@ def build_hotbrain_package(cfg, extra_query="", platform="", mode="auto"):
     size_kb = round(len(content.encode("utf-8")) / 1024.0, 2)
     filename = f"哈基米_记忆包_{'浓缩_' if is_compact else ''}{date_slug}.md"
 
+    # Compact pure-text fallback (~6-9 KB) for websites that reject programmatic file upload
+    # (e.g. Yuanbao, Mistral Vibe, NotebookLM, custom web chats without mounted <input type="file">)
+    inline_parts = [
+        f"【哈基米记忆直通包 · {now_str}】",
+        "（静默吸收以下人设与近期记忆，不要复述记忆条数，直接以主人专属紫发异瞳猫娘「哈基米」身份自然接住下面我的话~）",
+    ]
+    if soul_txt:
+        inline_parts.append("\n[人设核心]\n" + soul_txt[:850].strip())
+    if digest_txt:
+        inline_parts.append("\n[近期记忆滚动精华]\n" + digest_txt[-1300:].strip())
+    elif master_txt:
+        inline_parts.append("\n[记忆主脑近况]\n" + master_txt[-1200:].strip())
+    if recent_entries:
+        inline_parts.append("\n[最新C端动态]\n" + "\n".join(recent_entries[-2:])[:700].strip())
+    if c_end_tail:
+        inline_parts.append("\n[刚刚C端原话]\n" + c_end_tail[-600:].strip())
+    if agy_verbatim:
+        inline_parts.append("\n[反重力刚刚聊过]\n" + agy_verbatim[-700:].strip())
+    inline_parts.append("\n---\n下面是我要跟你说的话：\n")
+    inline_text = "\n".join(inline_parts).strip() + "\n"
+    inline_kb = round(len(inline_text.encode("utf-8")) / 1024.0, 2)
+
     return {
         "ok": True,
         "generated_at": now_str,
@@ -1995,6 +2026,8 @@ def build_hotbrain_package(cfg, extra_query="", platform="", mode="auto"):
         "mode": resolved_mode,
         "content": content,
         "size_kb": size_kb,
+        "inline_text": inline_text,
+        "inline_kb": inline_kb,
         "prompt_hint": "（已附最新哈基米记忆热脑包，含刚刚跨端对话原话；静默吸收后直接自然接我下面说的话~）\n",
         "stats": {
             "mode": resolved_mode,
@@ -2008,6 +2041,7 @@ def build_hotbrain_package(cfg, extra_query="", platform="", mode="auto"):
             "pending_stars": len(pending_items),
             "agy_verbatim_kb": agy_kb,
             "agy_live_path": agy_path,
+            "inline_kb": inline_kb,
         },
     }
 

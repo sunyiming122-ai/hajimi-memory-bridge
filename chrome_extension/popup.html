@@ -156,8 +156,39 @@
       padding: 2px 6px;
       border-radius: 5px;
       transition: color 0.14s, background 0.14s;
+      flex-shrink: 0;
     }
     .sec-link:hover { color: var(--text); background: var(--bg-elev); }
+
+    .portal-cats {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-right: auto;
+      margin-left: 4px;
+    }
+    .portal-cat-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      padding: 4px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.14s, background 0.14s, border-color 0.14s;
+    }
+    .portal-cat-btn:hover {
+      color: var(--text-2);
+      background: var(--bg-elev);
+    }
+    .portal-cat-btn.active {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
 
     /* Borderless AI Vendor Dock */
     .portal-section.is-collapsed .portal-grid { display: none; }
@@ -1128,6 +1159,12 @@
         <section class="portal-section" id="portal-section" aria-label="模型厂商">
           <div class="sec-row">
             <span class="sec-heading">模型厂商</span>
+            <div class="portal-cats" id="portal-cats" role="tablist" aria-label="厂商分类">
+              <button type="button" class="portal-cat-btn" data-cat="recommend">推荐</button>
+              <button type="button" class="portal-cat-btn" data-cat="cn">国模</button>
+              <button type="button" class="portal-cat-btn" data-cat="us">美模</button>
+              <button type="button" class="portal-cat-btn active" data-cat="all">全部</button>
+            </div>
             <button type="button" id="btn-portal-toggle" class="sec-link">收起</button>
           </div>
           <div class="portal-grid" id="portal-grid"></div>

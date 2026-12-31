@@ -103,6 +103,7 @@ const btnMediaClear = document.getElementById('btn-media-clear');
 const portalSection = document.getElementById('portal-section');
 const btnPortalToggle = document.getElementById('btn-portal-toggle');
 const portalGrid = document.getElementById('portal-grid');
+const portalCatBtns = Array.from(document.querySelectorAll('#portal-cats .portal-cat-btn'));
 const syncLivePill = document.getElementById('sync-live-pill');
 const syncLiveText = document.getElementById('sync-live-text');
 const portalModal = document.getElementById('portal-add-modal');
@@ -117,6 +118,14 @@ const btnPortalSave = document.getElementById('btn-portal-save');
 const PORTAL_STORAGE_KEY = 'hajimi_ai_portals_v2';
 const PORTAL_LEGACY_KEY = 'hajimi_ai_portals_v1';
 const PORTAL_OPEN_KEY = 'hajimi_portal_rail_open_v1';
+const PORTAL_FILTER_KEY = 'hajimi_portal_filter_v1';
+
+const RECOMMEND_ORDER = ['deepseek', 'gemini'];
+const CN_BUILTIN_IDS = new Set(['deepseek', 'doubao', 'kimi', 'qianwen', 'yuanbao', 'chatglm', 'yiyan', 'metaso']);
+const CN_HOST_RE = /(deepseek\.com|doubao\.com|kimi\.com|moonshot\.cn|qianwen\.com|qwen\.ai|tongyi\.|yuanbao\.tencent\.com|chatglm\.cn|bigmodel\.cn|z\.ai|yiyan\.baidu\.com|ernie\.baidu\.com|metaso\.cn|minimaxi\.com|minimax\.io|hailuoai\.com|huawei\.com|stepfun\.com|xfyun\.cn|baichuan-ai\.com|sensetime\.com|tiangong\.cn|coze\.cn|bot\.n\.cn|^n\.cn$)/i;
+const CN_NAME_RE = /(deepseek|豆包|kimi|千问|qwen|元宝|智谱|文心|秘塔|minimax|海螺|小艺|华为|跃问|阶跃|星火|讯飞|纳米|商量|百川|天工|扣子)/i;
+
+let activePortalCat = 'all';
 
 const DEFAULT_AI_PORTALS = [
   { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app', builtin: 'gemini' },
@@ -777,10 +786,15 @@ async function refreshPageStatus(silent = false) {
       titleEl.textContent = previewData.title || '未命名会话';
 
       if (previewData.platform === 'web') {
-        metaEl.textContent = '普通网页 · 可点下方「填入当前页链接」提取视频和音频';
-        setSyncLiveBadge('', '网页模式');
-        renderPortals();
-        return;
+        const isCustomPortal = aiPortals.some((p) => {
+          try { return new URL(p.url).hostname === new URL(tabUrl).hostname; } catch (_) { return false; }
+        });
+        if (!isCustomPortal && total === 0) {
+          metaEl.textContent = '普通网页 · 可直接点「注入记忆」或去「提视频」抽音';
+          setSyncLiveBadge('', '网页模式');
+          renderPortals();
+          return;
+        }
       }
 
       if (total === 0) {
@@ -859,8 +873,19 @@ function downloadMdFallback(data, mdOverride = null) {
   chrome.downloads.download({ url, filename: `${ts}_${data.platform}_${safeName}.md`, saveAs: false });
 }
 
+async function ensureBridgeOnline() {
+  if (bridgeOnline) return true;
+  await fetchHealthAndConfig(true);
+  if (bridgeOnline) {
+    refreshRecentFeed();
+    refreshPageStatus(true);
+  }
+  return bridgeOnline;
+}
+
 btnPack.addEventListener('click', async () => {
   if (!currentTab || !currentTab.id) return;
+  await ensureBridgeOnline();
   btnPack.disabled = true;
   packLabel.textContent = '抓取中...';
   resultBox.style.display = 'none';
@@ -924,7 +949,7 @@ btnPack.addEventListener('click', async () => {
 
 btnInject.addEventListener('click', async () => {
   if (!currentTab || !currentTab.id) return;
-  if (!bridgeOnline) {
+  if (!(await ensureBridgeOnline())) {
     showResult('请先启动 <code>启动记忆桥.bat</code> 再合成注入热脑包', 'warn');
     return;
   }
@@ -944,12 +969,19 @@ btnInject.addEventListener('click', async () => {
     if (!inj || !inj.ok) throw new Error((inj && inj.error) || '注入失败');
 
     const st = hb.stats || {};
-    const modeLabel = hb.mode === 'compact' ? '浓缩快装版' : '完整满血版';
-    showResult(
-      `<div class="res-line"><b>热脑包已挂载（${modeLabel}）</b> · <code>${escapeHtml(hb.filename)}</code> (${hb.size_kb} KB)</div>` +
-      `<div class="res-line">跨端接力 ${st.c_end_relay_kb || 0} KB · C端动态 ${st.recent_diary_entries || 0} 条 · 星盘 ${st.mem0_stars || 0} 颗</div>` +
-      `<div class="res-line" style="color:#E5E7EB">直接在输入框打字回车即可，不会自动发送。</div>`
-    );
+    if (inj.method === 'inline_text') {
+      showResult(
+        `<div class="res-line"><b>已自动切换「纯文本浓缩记忆」直填输入框</b>（${inj.size_kb || hb.inline_kb || 0} KB）</div>` +
+        `<div class="res-line" style="color:#E5E7EB">该网站不支持自动挂载 .md 附件，已直接把浓缩灵魂+近期记忆填入聊天框，补充你的话回车即可！</div>`
+      );
+    } else {
+      const modeLabel = hb.mode === 'compact' ? '浓缩快装版' : '完整满血版';
+      showResult(
+        `<div class="res-line"><b>热脑包已挂载（${modeLabel}）</b> · <code>${escapeHtml(inj.filename || hb.filename)}</code> (${hb.size_kb} KB)</div>` +
+        `<div class="res-line">跨端接力 ${st.c_end_relay_kb || 0} KB · C端动态 ${st.recent_diary_entries || 0} 条 · 星盘 ${st.mem0_stars || 0} 颗</div>` +
+        `<div class="res-line" style="color:#E5E7EB">直接在输入框打字回车即可，不会自动发送。</div>`
+      );
+    }
   } catch (e) {
     showResult(escapeHtml(e.message || e), 'err');
   } finally {
@@ -960,7 +992,7 @@ btnInject.addEventListener('click', async () => {
 
 async function doRecall() {
   if (!currentTab || !currentTab.id) return;
-  if (!bridgeOnline) {
+  if (!(await ensureBridgeOnline())) {
     showResult('请先启动本地记忆桥再检索星盘记忆', 'warn');
     return;
   }
@@ -1013,11 +1045,14 @@ if (apiStatusJump) {
   apiStatusJump.addEventListener('click', () => switchViewTab('config'));
 }
 if (btnRefreshRecent) {
-  btnRefreshRecent.addEventListener('click', refreshRecentFeed);
+  btnRefreshRecent.addEventListener('click', async () => {
+    await ensureBridgeOnline();
+    await refreshRecentFeed();
+  });
 }
 if (btnQuickTestApi) {
   btnQuickTestApi.addEventListener('click', async () => {
-    if (!bridgeOnline) {
+    if (!(await ensureBridgeOnline())) {
       showResult('请先启动本地记忆桥 :8769', 'warn');
       return;
     }
@@ -1821,7 +1856,7 @@ async function savePortalState() {
 
 async function loadPortalState() {
   try {
-    const res = await chrome.storage.local.get([PORTAL_STORAGE_KEY, PORTAL_LEGACY_KEY, PORTAL_OPEN_KEY]);
+    const res = await chrome.storage.local.get([PORTAL_STORAGE_KEY, PORTAL_LEGACY_KEY, PORTAL_OPEN_KEY, PORTAL_FILTER_KEY]);
     if (Array.isArray(res[PORTAL_STORAGE_KEY]) && res[PORTAL_STORAGE_KEY].length > 0) {
       aiPortals = res[PORTAL_STORAGE_KEY];
     } else {
@@ -1831,6 +1866,10 @@ async function loadPortalState() {
       aiPortals = DEFAULT_AI_PORTALS.concat(legacyCustom);
       await chrome.storage.local.set({ [PORTAL_STORAGE_KEY]: aiPortals });
     }
+    if (['recommend', 'cn', 'us', 'all'].includes(res[PORTAL_FILTER_KEY])) {
+      activePortalCat = res[PORTAL_FILTER_KEY];
+    }
+    updatePortalCatButtons();
     if (typeof res[PORTAL_OPEN_KEY] === 'boolean') {
       applyPortalRailState(res[PORTAL_OPEN_KEY]);
     } else {
@@ -1838,9 +1877,63 @@ async function loadPortalState() {
     }
   } catch (_) {
     aiPortals = DEFAULT_AI_PORTALS.slice();
+    updatePortalCatButtons();
     applyPortalRailState(true);
   }
 }
+
+function classifyPortal(p) {
+  if (!p) return 'us';
+  if (p.category === 'cn' || p.category === 'us') return p.category;
+  if (p.builtin && CN_BUILTIN_IDS.has(p.builtin)) return 'cn';
+  if (p.builtin) return 'us';
+  const host = extractHostSafe(p.url);
+  if (CN_HOST_RE.test(host) || CN_NAME_RE.test(String(p.name || ''))) return 'cn';
+  return 'us';
+}
+
+function getVisiblePortals() {
+  if (activePortalCat === 'recommend') {
+    const picked = [];
+    for (const key of RECOMMEND_ORDER) {
+      const found = aiPortals.find((p) =>
+        p.builtin === key || p.id === key ||
+        (key === 'deepseek' && /deepseek/i.test(p.name || p.url)) ||
+        (key === 'gemini' && /gemini\.google\.com/i.test(p.url || '')) ||
+        (key === 'qianwen' && /qianwen\.com/i.test(p.url || ''))
+      );
+      if (found && !picked.includes(found)) picked.push(found);
+    }
+    return picked;
+  }
+  if (activePortalCat === 'cn') {
+    return aiPortals.filter((p) => classifyPortal(p) === 'cn');
+  }
+  if (activePortalCat === 'us') {
+    return aiPortals.filter((p) => classifyPortal(p) === 'us');
+  }
+  return aiPortals;
+}
+
+function updatePortalCatButtons() {
+  portalCatBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.cat === activePortalCat);
+  });
+}
+
+portalCatBtns.forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const cat = btn.dataset.cat || 'all';
+    activePortalCat = cat;
+    updatePortalCatButtons();
+    if (!portalRailOpen) {
+      applyPortalRailState(true);
+      try { await chrome.storage.local.set({ [PORTAL_OPEN_KEY]: true }); } catch (_) {}
+    }
+    try { await chrome.storage.local.set({ [PORTAL_FILTER_KEY]: activePortalCat }); } catch (_) {}
+    renderPortals();
+  });
+});
 
 function normalizePortalUrl(raw) {
   const s = String(raw || '').trim();
@@ -1919,7 +2012,8 @@ function renderPortals() {
   if (!portalGrid) return;
   const curHost = currentTab && currentTab.url ? extractHostSafe(currentTab.url) : '';
   portalGrid.innerHTML = '';
-  aiPortals.forEach((p) => {
+  const visibleList = getVisiblePortals();
+  visibleList.forEach((p) => {
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'portal-tile';
@@ -2101,11 +2195,13 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
 });
 
-setInterval(() => {
-  if (!document.hidden) {
-    refreshPageStatus(true);
+setInterval(async () => {
+  if (document.hidden) return;
+  if (!bridgeOnline) {
+    await ensureBridgeOnline();
   }
-}, 3500);
+  refreshPageStatus(true);
+}, 3000);
 
 (async () => {
   await loadPortalState();
